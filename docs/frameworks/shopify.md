@@ -1,19 +1,40 @@
-# Shopify Liquid Integration Guide
+# Shopify Integration Guide
 
-Flash Page integrates seamlessly into **Shopify Online Store 2.0** themes (including Dawn, Refresh, Prestige, and custom themes) to accelerate product browsing while safeguarding shopping cart sessions.
+Flash Page integrates seamlessly into **Shopify Online Store 2.0** themes (including Dawn, Refresh, Sense, Prestige, and custom themes) to accelerate product browsing while strictly safeguarding shopping cart sessions and adhering to all Shopify App Store requirements.
 
 ---
 
-## 1. Quick Integration via Theme Snippet
+## 1. Official Theme App Extension (App Embed Block)
 
-The cleanest method to install Flash Page in a Shopify theme is creating a dedicated Liquid snippet.
+The recommended, zero-code method to install Flash Page in Shopify is using the official **Theme App Extension** located in [`integrations/shopify/`](file:///Users/amitdudhat/Documents/JS%20Project/git%20project/FlashPage/integrations/shopify/):
+
+* **App Embed Block:** [`integrations/shopify/blocks/flash-page.liquid`](file:///Users/amitdudhat/Documents/JS%20Project/git%20project/FlashPage/integrations/shopify/blocks/flash-page.liquid)
+* **Theme Helper Snippet:** [`integrations/shopify/snippets/flash-page-helper.liquid`](file:///Users/amitdudhat/Documents/JS%20Project/git%20project/FlashPage/integrations/shopify/snippets/flash-page-helper.liquid)
+* **Compiled Assets:** [`integrations/shopify/assets/`](file:///Users/amitdudhat/Documents/JS%20Project/git%20project/FlashPage/integrations/shopify/assets/)
+
+### Merchant Activation via Shopify Theme Editor:
+1. In the Shopify Admin, navigate to **Online Store -> Themes**.
+2. Click **Customize** on the active theme.
+3. In the left navigation, select **App Embeds** (third icon down).
+4. Toggle **Flash Page Speed** to **On**.
+5. Configure your preferred settings (Intensity, Prerender vs Prefetch, Cart Safeguards, Markov AI, DevTools HUD).
+6. Click **Save**.
+
+### Why This Follows All Shopify Rules:
+* **No Theme Code Pollution:** Zero manual edits to `theme.liquid`.
+* **Clean 1-Click Uninstall:** Disabling or uninstalling removes 100% of injected code automatically.
+* **Storefront Performance:** Pure vanilla JavaScript with 0 dependencies, loaded via `type="module"` with low network priority.
+
+---
+
+## 2. Manual Integration via Theme Snippet (No-App Method)
 
 ### Step 1: Create `snippets/flash-page.liquid`
 In your Shopify Admin, navigate to **Online Store -> Themes -> Actions -> Edit Code**. Under the **Snippets** folder, click **Add a new snippet** named `flash-page.liquid`:
 
 ```liquid
 {% comment %}
-  Flash Page v1.2.1 - Enterprise Speculative Prefetching
+  Flash Page v1.3.0 - Enterprise Speculative Prefetching
 {% endcomment %}
 
 <!-- Flash Page Script with Theme Configuration -->

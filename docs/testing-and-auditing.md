@@ -18,17 +18,17 @@ npm test
 | Suite Script | Command | Purpose & Coverage |
 | :--- | :--- | :--- |
 | [`test/comprehensiveTests.js`](../test/comprehensiveTests.js) | `node test/comprehensiveTests.js` | 50+ unit tests covering element inspection, download guards, rel guards, dataset flags, and URL normalization. |
-| [`test/masterParametersTests.js`](../test/masterParametersTests.js) | `npm run test:matrix` | Exhaustive matrix test suite verifying each of the **28 Master Parameters** individually. |
-| [`test/unitTests.js`](../test/unitTests.js) | `npm run test:unit` | Fast unit tests verifying queue weights, adaptive network concurrency, and telemetry exporters (GA4, Datadog, Sentry, Beacon). |
+| [`test/masterParametersTests.js`](../test/masterParametersTests.js) | `npm run test:matrix` | Exhaustive matrix test suite verifying each of the **31 Master Parameters** individually. |
+| [`test/unitTests.js`](../test/unitTests.js) | `npm run test:unit` | Fast unit tests verifying queue weights, adaptive network concurrency, and telemetry exporters (GA4, Datadog, Sentry, OTel, Beacon). |
 | [`test/bundleTests.js`](../test/bundleTests.js) | `npm run test:bundles` | Verifies export parity and ESM compatibility across all 4 production bundles (Full/Lite, Standard/Minified). |
-| [`test/securityTests.js`](../test/securityTests.js) | `npm run test:security` | 20-part security audit covering protocol injection, CSP nonces, server backpressure, prototype pollution, and ReDoS immunity. |
-| [`test/worstConditionAudit.js`](../test/worstConditionAudit.js) | `npm run test:worst` | 121-assertion worst-case stress audit testing payload injection, e-commerce cart shielding, DoS guards, rapid lifecycle cycles, and AI memory bounds. |
+| [`test/securityTests.js`](../test/securityTests.js) | `npm run test:security` | 25-part security audit covering protocol injection, CSP nonces, server backpressure, prototype pollution, WHATWG backslash evasion, and Service Worker protection. |
+| [`test/worstConditionAudit.js`](../test/worstConditionAudit.js) | `npm run test:worst` | 127-assertion worst-case stress audit testing payload injection, e-commerce cart shielding, DoS guards, rapid lifecycle cycles, and AI memory bounds (**127 passed, 0 failed**). |
 
 ---
 
 ## 2. Running Individual Test Suites
 
-### Master Parameters Matrix Tests (All 28 Parameters)
+### Master Parameters Matrix Tests (All 31 Parameters)
 Validates that every single configuration option functions accurately across both programmatic (`init()`) and HTML dataset (`data-flash-*`) inputs:
 ```bash
 npm run test:matrix
@@ -46,17 +46,44 @@ Verifies that `flashpage.js`, `flashpage.min.js`, `flashpage.lite.js`, and `flas
 npm run test:bundles
 ```
 
-### Security & Exploit Hardening Audit
-Simulates malicious user inputs and cross-origin attack vectors:
+### Security & Exploit Hardening Audit (25 Sections)
+Simulates malicious user inputs, cross-origin attack vectors, and evasion patterns:
 ```bash
 npm run test:security
 ```
+Covers:
+1. Dangerous URI schemes (`javascript:`, `data:`, `vbscript:`).
+2. Cross-origin boundary enforcement.
+3. Destructive action endpoints (`/logout`, `/delete`, `/destroy`).
+4. Inline script escaping and CSP nonce sanitization.
+5. Server backpressure bounds and safety caps.
+6. Prototype pollution resistance.
+7. ReDoS immunity under massive string attacks.
+8. Markov transition matrix memory safety under stress.
+9. Beacon URL protocol validation.
+10. Third-party exporter exception isolation.
+11. Heatmap isolation resilience.
+12. Network Information API extreme value handling.
+13. E-commerce cart mutation protection.
+14. Subresource CDN preconnect protocol isolation.
+15. Multi-pass percent-encoding evasion defense.
+16. SVGAElement target normalization.
+17. DOM element memory leak capping and rolling node recycling.
+18. WHATWG backslash protocol-relative evasion defense (`/\`, `\\`, `\/`).
+19. Preconnect origins scheme injection defense.
+20. HTMX mutation verbs defense (`hx-put`, `hx-patch`).
+21. Markov tampered storage prototype pollution and NaN sanitization.
+22. Service Worker registration path dangerous scheme defense.
+23. Service Worker sensitive endpoint cache protection.
+24. Adaptive concurrency queue burst bounds.
+25. Mixed-content beacon downgrade prevention.
 
 ### Worst-Case Condition & Vulnerability Stress Audit
-Runs 121 exhaustive assertions testing the system under severe conditions (malicious protocol injection, rapid 25x re-initialization DOM stress, cart mutation attempts, and server backpressure):
+Runs 127 exhaustive assertions testing the system under extreme stress conditions:
 ```bash
 npm run test:worst
 ```
+Result: **127 PASSED, 0 FAILED**.
 
 ---
 
@@ -76,14 +103,14 @@ http://127.0.0.1:8085/live
 ```
 
 ### Workbench Capabilities:
-* **All 28 Master Parameters Control Panel**: Toggle every setting in real-time, including trigger intensity (`65`, `120`, `300`, `mousedown`, `viewport`, `intent-cone`), Speculation Rules modes (`prefetch`, `prerender`, `no`), concurrency limits, and security toggles.
-* **17 Live Scenario Destination Pages**: Click real destination links to inspect live `PerformanceNavigationTiming` metrics (`Transfer Size: 0 bytes`, `Duration: 0-15 ms`) and single-click back buttons.
-* **Live DOM Speculation Inspector**: Watch native `<script type="speculationrules">` JSON and `<link rel="prefetch">` tags inject and update dynamically in `document.head`.
-* **Real-Time Event Stream Terminal**: Monitors live `flash:ready`, `flash:preload`, `flash:metric`, and server backpressure events with copy and clear tools.
-* **Mouse Trajectory Vectoring Pad**: Live testing zone visualizing cursor coordinates, velocity (px/ms), direction vector, and target hitboxes (`/target-alpha.html`, `/target-beta.html`).
-* **Burst Queue Stress Tester**: Click "Test Burst Queue" to enqueue 6 URLs at once and observe concurrency throttling in real-time.
-* **Server 429 Simulation**: Trigger a simulated HTTP 429 Too Many Requests response with `Retry-After: 30` to verify automatic speculation pausing.
-* **Automatic Port Fallback**: If port 8085 is occupied, the test server automatically falls back to 8086, 8087, etc.
+* **All 31 Master Parameters Control Panel:** Toggle every setting in real-time, including trigger intensity (`65`, `120`, `300`, `mousedown`, `viewport`, `intent-cone`), Speculation Rules modes (`prefetch`, `prerender`, `no`), concurrency limits, cross-origin proxy, and service worker.
+* **17 Live Scenario Destination Pages:** Click real destination links to inspect live `PerformanceNavigationTiming` metrics (`Transfer Size: 0 bytes`, `Duration: 0-15 ms`) and single-click back buttons.
+* **Live DOM Speculation Inspector:** Watch native `<script type="speculationrules">` JSON and `<link rel="prefetch">` tags inject and update dynamically in `document.head`.
+* **Real-Time Event Stream Terminal:** Monitors live `flash:ready`, `flash:preload`, `flash:metric`, and server backpressure events with copy and clear tools.
+* **Mouse Trajectory Vectoring Pad:** Live testing zone visualizing cursor coordinates, velocity (px/ms), direction vector, and target hitboxes (`/target-alpha.html`, `/target-beta.html`).
+* **Burst Queue Stress Tester:** Click "Test Burst Queue" to enqueue 6 URLs at once and observe concurrency throttling in real-time.
+* **Server 429 Simulation:** Trigger a simulated HTTP 429 Too Many Requests response with `Retry-After: 30` to verify automatic speculation pausing.
+* **Automatic Port Fallback:** If port 8085 is occupied, the test server automatically falls back to 8086, 8087, etc.
 
 ---
 
@@ -112,8 +139,8 @@ Checks all distribution files, source modules, test scripts, and build tools for
 npm run check
 ```
 
-### Build Enterprise Bundles & WordPress Plugin
-Bundles ES modules, minifies code, synchronizes WordPress plugin assets, and packages `dist/flash-page.zip`:
+### Build Enterprise Bundles & Synchronize Integrations
+Bundles ES modules, minifies code, updates TypeScript declarations, synchronizes WordPress plugin assets, synchronizes Shopify Theme App Extension assets, and packages `dist/flash-page.zip`:
 ```bash
 npm run build
 ```

@@ -113,7 +113,7 @@ class Flash_Page_Admin {
 
         // 4. Analytics, Heatmaps & HUD
         $output['isolate_heatmaps'] = !empty($input['isolate_heatmaps']) ? 1 : 0;
-        $allowed_analytics = array('none', 'ga4', 'datadog', 'sentry');
+        $allowed_analytics = array('none', 'ga4', 'datadog', 'sentry', 'otel');
         $output['analytics'] = (isset($input['analytics']) && in_array($input['analytics'], $allowed_analytics, true)) ? $input['analytics'] : 'none';
         $output['beacon_url'] = !empty($input['beacon_url']) ? esc_url_raw($input['beacon_url']) : '';
 

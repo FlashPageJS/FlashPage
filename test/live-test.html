@@ -445,6 +445,9 @@
     <button id="btn-test-markov">
       <span>🧠 Test Markov AI Transition</span>
     </button>
+    <button id="btn-test-markov-2nd" style="border-color:#a855f7;color:#c084fc;">
+      <span>🧠 Test 2nd-Order Markov (A -> B -> C)</span>
+    </button>
     <button id="btn-query-metrics">
       <span>📊 Query Telemetry Metrics</span>
     </button>
@@ -481,7 +484,7 @@
     <!-- Column 1: Configuration Form -->
     <div class="card">
       <h2>
-        <span>⚙️ Live Configuration Dashboard (All 28 Master Parameters)</span>
+        <span>⚙️ Live Configuration Dashboard (All 31 Master Parameters)</span>
         <button id="btn-apply-config" class="primary" style="padding:4px 10px;font-size:11px;">Apply Settings</button>
       </h2>
       <div class="form-grid">
@@ -522,6 +525,15 @@
             <option value="ga4">Google Analytics 4 (GA4)</option>
             <option value="datadog">Datadog RUM</option>
             <option value="sentry">Sentry Breadcrumbs</option>
+            <option value="otel">OpenTelemetry (OTel)</option>
+          </select>
+        </label>
+        <label>
+          Markov Persistence:
+          <select id="cfg-markov-persistence">
+            <option value="session" selected>Session (LocalStorage)</option>
+            <option value="indexeddb">IndexedDB (Persistent)</option>
+            <option value="memory">In-Memory Only</option>
           </select>
         </label>
         <label>
@@ -585,6 +597,12 @@
         </label>
         <label class="checkbox-label">
           <input type="checkbox" id="cfg-isolate-heatmaps" checked> Isolate Session Replays
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="cfg-cross-origin-proxy"> Cross-Origin Privacy Proxy
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="cfg-service-worker"> Service Worker Cache
         </label>
       </div>
     </div>
@@ -901,6 +919,7 @@
     setConfig,
     resetConfig,
     recordTransition,
+    recordTransition2,
     predictNextLink,
     preconnectOrigins,
     getMetrics
@@ -1084,6 +1103,14 @@
     logTerminal('MARKOV', { recorded: ['/cart -> /checkout'], predictedFromCart: predicted })
   }
 
+  // 2nd-Order Markov AI Test Button (A -> B -> C)
+  document.getElementById('btn-test-markov-2nd').onclick = () => {
+    recordTransition2('/shop', '/item-42', '/checkout')
+    recordTransition2('/shop', '/item-42', '/checkout')
+    const predicted = predictNextLink('/item-42', '/shop')
+    logTerminal('MARKOV_2ND', { sequence: ['/shop -> /item-42 -> /checkout'], predictedFromItem: predicted })
+  }
+
   // Query Telemetry Metrics Button
   document.getElementById('btn-query-metrics').onclick = () => {
     const metrics = getMetrics()
@@ -1150,7 +1177,7 @@
     lastT = now
   })
 
-  // Configuration Form Apply (All 28 Master Parameters)
+  // Configuration Form Apply (All 31 Master Parameters)
   document.getElementById('btn-apply-config').onclick = () => {
     const intensityVal = document.getElementById('cfg-intensity').value
     const parsedIntensity = isNaN(parseInt(intensityVal)) ? intensityVal : parseInt(intensityVal)
@@ -1187,10 +1214,13 @@
       priorityQueue: document.getElementById('cfg-priority-queue').checked,
       preconnectCdn: document.getElementById('cfg-preconnect-cdn').checked,
       isolateHeatmaps: document.getElementById('cfg-isolate-heatmaps').checked,
+      crossOriginProxy: document.getElementById('cfg-cross-origin-proxy').checked,
+      serviceWorker: document.getElementById('cfg-service-worker').checked,
+      markovPersistence: document.getElementById('cfg-markov-persistence').value,
       nonce: nonceVal || null,
       analytics: analyticsVal,
       beaconUrl: beaconVal,
-      filter: hasCustomFilter ? (url) => !url.includes('filter-blocked') : null
+      filter: hasCustomFilter ? (url) => !(url.href || String(url)).includes('filter-blocked') : null
     }
 
     destroy()

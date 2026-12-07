@@ -29,12 +29,12 @@ Add the script tag before the closing `</body>` tag of your HTML document:
 
 #### Full Edition (With Markov AI, DevTools HUD, and Subresource Warming):
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/flash-page@1.2.1/flashpage.min.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/flash-page@1.3.0/flashpage.min.js"></script>
 ```
 
 #### Lite Edition (Ultra-lean, zero UI, core speculation only):
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/flash-page@1.2.1/flashpage.lite.min.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/flash-page@1.3.0/flashpage.lite.min.js"></script>
 ```
 
 ### Option C: Self-Hosted Direct Download
@@ -189,7 +189,7 @@ For full testing instructions and security audit details, see the [Testing & Aud
 
 ## Next Steps
 
-* Explore the [Configuration Reference](./configuration-reference.md) for details on all 28 parameters.
+* Explore the [Configuration Reference](./configuration-reference.md) for details on all 31 parameters.
 * Review the [Programmatic API Reference](./api-reference.md) for runtime status and queue methods.
 * Read the [Testing & Auditing Guide](./testing-and-auditing.md) for QA and verification workflows.
 * Read the framework guide specific to your project:

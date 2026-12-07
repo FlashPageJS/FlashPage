@@ -148,11 +148,38 @@ if (isUrlPreloadable('/pricing')) {
 
 ---
 
-### `predictNextLink(fromPath)`
-Queries the client-side Markov model for the highest probability next destination based on historic navigation transitions from the given path.
+### `recordTransition(fromPath, toPath)`
+Records a 1st-order navigation transition between two pages in the client-side Markov model.
 
 ```typescript
-function predictNextLink(fromPath: string): string | null
+function recordTransition(fromPath: string, toPath: string): void
+```
+
+---
+
+### `recordTransition2(fromPath1, fromPath2, toPath)`
+Records a 2nd-order sequential navigation transition (`pathA -> pathB -> pathC`) in the client-side Markov model for higher-accuracy path prediction.
+
+```typescript
+function recordTransition2(fromPath1: string, fromPath2: string, toPath: string): void
+```
+
+---
+
+### `registerServiceWorker(swPath?, options?)`
+Registers the companion Flash Page Service Worker for streaming subresource caching and offline instant navigation.
+
+```typescript
+function registerServiceWorker(swPath?: string, options?: RegistrationOptions): Promise<ServiceWorkerRegistration | null>
+```
+
+---
+
+### `predictNextLink(fromPath, prevPath?)`
+Queries the client-side Markov model for the highest probability next destination based on historic navigation transitions from the given path (evaluating 2nd-order sequence first if `prevPath` is supplied).
+
+```typescript
+function predictNextLink(fromPath: string, prevPath?: string | null): string | null
 ```
 
 #### Example:
@@ -224,7 +251,10 @@ function useFlash(config?: Partial<FlashPageConfig>): FlashPageHookReturn
 * `toggleHUD(forceOpen?)`: Opens, closes, or toggles the in-browser DevTools HUD overlay.
 * `isPreloadable(anchor)`: Validates whether a DOM anchor meets all safety filters.
 * `isUrlPreloadable(url)`: Validates a URL string or object against scheme, origin, and cart guards.
-* `predictNextLink(fromPath)`: Queries the Markov AI model for the predicted next destination.
+* `predictNextLink(fromPath, prevPath?)`: Queries the Markov AI model for the predicted next destination.
+* `recordTransition(fromPath, toPath)`: Records a 1st-order transition in the Markov model.
+* `recordTransition2(fromPath1, fromPath2, toPath)`: Records a 2nd-order sequential transition in the Markov model.
+* `registerServiceWorker(swPath?, options?)`: Registers the Flash Page Service Worker companion.
 * `preconnectOrigins(origins)`: Pre-resolves DNS and establishes TLS handshakes for external CDNs.
 * `isServerHealthy()`: Returns whether origin server is currently free of backpressure (429/503).
 * `isEnvironmentEligible()`: Returns whether current network and device battery permit preloading.
@@ -299,11 +329,14 @@ export interface FlashPageConfig {
     nonce?: string | null
     adaptiveConcurrency?: boolean
     beaconUrl?: string | null
-    analytics?: 'none' | 'ga4' | 'datadog' | 'sentry' | null
+    analytics?: 'none' | 'ga4' | 'datadog' | 'sentry' | 'otel' | null
     isolateHeatmaps?: boolean
     cartSafeguards?: boolean
     priorityQueue?: boolean
     preconnectCdn?: boolean
+    crossOriginProxy?: boolean
+    markovPersistence?: 'session' | 'indexeddb' | 'memory'
+    serviceWorker?: boolean
 }
 
 export interface FlashPageMetric {
@@ -338,7 +371,10 @@ export interface FlashPageHookReturn {
     toggleHUD: (forceOpen?: boolean) => void
     isPreloadable: (anchor: HTMLElement | HTMLAnchorElement) => boolean
     isUrlPreloadable: (url: string) => boolean
-    predictNextLink: (fromPath: string) => string | null
+    predictNextLink: (fromPath: string, prevPath?: string | null) => string | null
+    recordTransition: (fromPath: string, toPath: string) => void
+    recordTransition2: (fromPath1: string, fromPath2: string, toPath: string) => void
+    registerServiceWorker: (swPath?: string, options?: RegistrationOptions) => Promise<ServiceWorkerRegistration | null>
     preconnectOrigins: (origins: string[]) => void
     isServerHealthy: () => boolean
     isEnvironmentEligible: () => boolean

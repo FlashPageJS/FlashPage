@@ -29,6 +29,9 @@ export const DEFAULT_CONFIG = {
     cartSafeguards: true,
     priorityQueue: true,
     preconnectCdn: true,
+    crossOriginProxy: false,
+    markovPersistence: 'session', // 'session' | 'indexeddb' | 'memory'
+    serviceWorker: false,
 }
 
 let _config = { ...DEFAULT_CONFIG }
@@ -186,6 +189,22 @@ export function parseDatasetConfig(targetDataset) {
     // 20. Subresource CDN Preconnect
     if ('flashNoPreconnectCdn' in d) parsed.preconnectCdn = false
     if ('flashPreconnectCdn' in d) parsed.preconnectCdn = true
+
+    // 21. Cross-Origin Private Prefetch Proxy
+    if ('flashCrossOriginProxy' in d) parsed.crossOriginProxy = true
+    if ('flashNoCrossOriginProxy' in d) parsed.crossOriginProxy = false
+
+    // 22. Markov Model Persistence ('session' | 'indexeddb' | 'memory')
+    if ('flashMarkovPersistence' in d && typeof d.flashMarkovPersistence === 'string') {
+        const p = d.flashMarkovPersistence.toLowerCase()
+        if (['session', 'indexeddb', 'memory'].includes(p)) {
+            parsed.markovPersistence = p
+        }
+    }
+
+    // 23. Service Worker Companion
+    if ('flashServiceWorker' in d) parsed.serviceWorker = true
+    if ('flashNoServiceWorker' in d) parsed.serviceWorker = false
 
     return parsed
 }

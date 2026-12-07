@@ -1,6 +1,6 @@
-# Configuration Reference (All 28 Master Parameters)
+# Configuration Reference (All 31 Master Parameters)
 
-Flash Page offers **28 fine-grained configuration parameters** that govern prefetch timing, browser speculation engines, concurrency, e-commerce cart shields, device awareness, and analytics.
+Flash Page offers **31 fine-grained configuration parameters** that govern prefetch timing, browser speculation engines, concurrency, e-commerce cart shields, device awareness, and analytics.
 
 ---
 
@@ -31,11 +31,14 @@ Flash Page offers **28 fine-grained configuration parameters** that govern prefe
 | **21** | `nonce` | `string` | `null` | `data-flash-nonce` | CSP nonce string applied to injected `<script type="speculationrules">` tags. |
 | **22** | `adaptiveConcurrency` | `boolean` | `false` | `data-flash-adaptive-concurrency` | Dynamically scale concurrency (1 to 6) based on Network Information API. |
 | **23** | `beaconUrl` | `string` | `null` | `data-flash-beacon-url` | Telemetry endpoint URL to receive navigation conversion metrics via `navigator.sendBeacon`. |
-| **24** | `analytics` | `string` | `null` | `data-flash-analytics` | Built-in analytics exporter: `'ga4'`, `'datadog'`, `'sentry'`, or `'none'`. |
+| **24** | `analytics` | `string` | `null` | `data-flash-analytics` | Built-in analytics exporter: `'ga4'`, `'datadog'`, `'sentry'`, `'otel'`, or `'none'`. |
 | **25** | `isolateHeatmaps` | `boolean` | `true` | `data-flash-no-isolate-heatmaps` (to disable) | Pause Hotjar, Microsoft Clarity, and FullStory during background prerendering. |
 | **26** | `cartSafeguards` | `boolean` | `true` | `data-flash-no-cart-safeguards` (to disable) | Guard cart, checkout, WooCommerce, and e-commerce mutation endpoints. |
 | **27** | `priorityQueue` | `boolean` | `true` | `data-flash-no-priority-queue` (to disable) | Prioritized queue scheduling: jump user interaction preloads ahead of idle links. |
 | **28** | `preconnectCdn` | `boolean` | `true` | `data-flash-no-preconnect-cdn` (to disable) | Subresource Preconnect 2.0: pre-resolve DNS and TLS handshakes for external CDNs. |
+| **29** | `crossOriginProxy` | `boolean` | `false` | `data-flash-cross-origin-proxy` | Routes external prefetch requests through Chrome's anonymous privacy proxy. |
+| **30** | `markovPersistence` | `string` | `'session'` | `data-flash-markov-persistence` | Persistence backend for Markov AI models: `'session'`, `'indexeddb'`, or `'memory'`. |
+| **31** | `serviceWorker` | `boolean` | `false` | `data-flash-service-worker` | Automatically register Flash Page Service Worker companion for streaming cache. |
 
 ---
 
@@ -108,6 +111,42 @@ init({
         if (url.pathname.startsWith('/admin')) return false
         return true
     }
+})
+```
+
+### 8. Cross-Origin Private Prefetch Proxy (`crossOriginProxy`)
+When `allowExternalLinks: true` and `crossOriginProxy: true`, Flash Page attaches Chrome's native privacy requirement condition `requires: ["anonymous-client-ip-when-cross-origin"]` to Speculation Rules prefetch rules for external URLs.
+
+Chrome routes these speculative requests through Google's IP-anonymizing proxy network, masking client IP address and stripping partitioned state until the user actively clicks the link.
+
+```javascript
+init({
+    allowExternalLinks: true,
+    crossOriginProxy: true
+})
+```
+
+### 9. Predictive Intelligence 2.0 (`markovPersistence`)
+Governs storage backend for the learned navigation matrix:
+* `'session'` (default): Persists transitions within `localStorage` across page navigations in the current session.
+* `'indexeddb'`: Asynchronously syncs navigation patterns to browser IndexedDB (`flash_page_db`), surviving device restarts and long-term user journeys.
+* `'memory'`: Volatile in-memory matrix only.
+
+Also activates 2nd-order sequence prediction (`pathA -> pathB -> pathC`) via `recordTransition2()` and `predictNextLink(currentPath, priorPath)`.
+
+```javascript
+init({
+    markov: true,
+    markovPersistence: 'indexeddb'
+})
+```
+
+### 10. Service Worker Companion (`serviceWorker`)
+When enabled (`true`), automatically registers Flash Page's companion Service Worker (`/flashpage.sw.js`) to provide streaming cache acceleration, subresource caching, and offline instant navigation.
+
+```javascript
+init({
+    serviceWorker: true
 })
 ```
 

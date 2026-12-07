@@ -138,7 +138,7 @@ export function setupEventListeners(signal, onPreloadRequest, onToggleHUD) {
     }
 
     // 4. Predictive Cursor Trajectory with Intent Cone
-    if (config.predictive || config.intensity === 'predictive') {
+    if (config.predictive || config.intensity === 'predictive' || config.intensity === 'intent-cone') {
         document.addEventListener('pointermove', (e) => onPointerMoveTrajectory(e, onPreloadRequest), { passive: true, signal })
     }
 

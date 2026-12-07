@@ -1,71 +1,125 @@
-# Markov AI Trajectory Navigation
+# Markov AI Trajectory Navigation (Predictive Intelligence 2.0)
 
 Flash Page includes a lightweight, client-side **Markov Chain Navigation Model** that learns user browsing habits in real-time, predicting and warming the next destination during browser idle time.
 
+In v1.3.0, Flash Page introduces **Predictive Intelligence 2.0**, adding 2nd-order Markov sequence prediction, IndexedDB persistence, and tampered storage sanitization.
+
 ---
 
-## 1. How the Markov Model Works
+## 1. Mathematical Foundation
 
-A discrete-time first-order Markov chain models systems where the probability of transitioning to state $S_{t+1}$ depends solely on the current state $S_t$:
+### First-Order Markov Chains
+A standard discrete-time first-order Markov chain models systems where the probability of transitioning to state $S_{t+1}$ depends solely on the current state $S_t$:
 
 $$P(S_{t+1} = B \mid S_t = A)$$
 
-When visitors browse your website, Flash Page tracks sequential page transitions:
+When visitors browse your website, Flash Page tracks sequential transitions:
 1. Visitor navigates from `/products` to `/cart`.
 2. Flash Page increments the transition count: `matrix['/products']['/cart'] += 1`.
 3. When another visitor lands on `/products`, the engine inspects the matrix during idle time (`requestIdleCallback`).
-4. If a destination surpasses a confidence threshold, Flash Page pre-warms it in the background before the user even moves their cursor.
+4. If a destination surpasses confidence thresholds, Flash Page pre-warms it before cursor interaction begins.
+
+### Second-Order Markov Chains (Predictive Intelligence 2.0)
+Many user journeys depend on where the visitor arrived from. For example:
+* `/home` -> `/pricing` -> `/signup` (high probability)
+* `/docs` -> `/pricing` -> `/enterprise-contact` (high probability)
+
+A second-order Markov chain calculates transition probabilities conditioned on both the current state and the preceding state:
+
+$$P(S_{t+1} = C \mid S_t = B, S_{t-1} = A)$$
+
+Flash Page records these transitions using:
+```typescript
+function recordTransition2(fromPath1: string, fromPath2: string, toPath: string): void
+```
+The composite sequence key `${fromPath1} > ${fromPath2}` tracks the probability distribution of `toPath`.
+
+When predicting the next destination, `predictNextLink(currentPath, priorPath)` evaluates 2nd-order sequences first:
+* If a 2nd-order sequence has at least **2 historical transitions** and a confidence ratio of $\ge 60\%$, the predicted URL is returned immediately.
+* If no confident 2nd-order sequence exists, it falls back to 1st-order Markov modeling (requiring at least **3 visits** and $\ge 60\%$ probability).
 
 ---
 
-## 2. Idle-Time Execution (`requestIdleCallback`)
+## 2. Storage Persistence Options (`markovPersistence`)
+
+Flash Page supports three distinct storage persistence backends via `markovPersistence`:
+
+| Mode | Configuration | Storage Mechanism | Lifetime |
+| :--- | :--- | :--- | :--- |
+| **Session** *(default)* | `markovPersistence: 'session'` | `localStorage` + `sessionStorage` | Persists across page navigations in the current browser session. |
+| **IndexedDB** | `markovPersistence: 'indexeddb'` | IndexedDB (`flash_page_db` -> `markov_store`) | Long-term cross-session persistence across browser restarts. |
+| **Memory** | `markovPersistence: 'memory'` | Volatile JavaScript heap | Cleared whenever the page is refreshed or closed. |
+
+### Configuration Example:
+```javascript
+import { init } from 'flash-page'
+
+init({
+    markov: true,
+    markovPersistence: 'indexeddb'
+})
+```
+Or via HTML dataset attribute:
+```html
+<script type="module" src="/js/flashpage.min.js" data-flash-markov-persistence="indexeddb"></script>
+```
+
+---
+
+## 3. Idle-Time Execution (`requestIdleCallback`)
 
 To ensure the Markov model never competes with user interactions or critical rendering tasks, predictions run exclusively when the browser main thread is idle:
 
 ```javascript
-if (typeof requestIdleCallback !== 'undefined') {
-    requestIdleCallback(() => {
-        scheduleMarkovPrediction()
-    }, { timeout: 2000 })
-} else {
-    setTimeout(scheduleMarkovPrediction, 500)
-}
+const requestIdle = window.requestIdleCallback || ((cb) => setTimeout(cb, 200))
+
+requestIdle(() => {
+    const predictedPath = predictNextLink(currentPath, prevPath)
+    if (predictedPath) {
+        // Pre-warm anchor at low priority
+        onPreloadRequest(predictedUrl, 'low')
+    }
+})
 ```
 
-Predicted links enter the queue at **Low Priority**, ensuring that any subsequent mouse or touch gesture immediately preempts the background task.
+Predicted links enter the queue at **Low Priority**, ensuring that any subsequent mouse, touch, or keyboard gesture immediately preempts the background task.
 
 ---
 
-## 3. Strict Memory Capping & Bounds
+## 4. Strict Memory Capping & Dimension Bounds
 
-To prevent unbounded storage growth in `localStorage`:
-* **Path Ceiling**: Capped at a maximum of **50 distinct source paths**.
-* **Destination Ceiling**: Capped at a maximum of **5 destinations** per source path.
-* **Storage Footprint**: The entire transition matrix typically occupies **less than 1 KB** of client-side `localStorage`.
-* **Zero Server Calls**: The matrix is computed entirely on the client. No analytics or tracking data is sent to external servers.
-
----
-
-## 4. Prototype Pollution Immunity
-
-The Markov matrix serialization and deserialization routines are hardened against prototype pollution attacks:
-* Reject forbidden object keys (`__proto__`, `constructor`, `prototype`).
-* Use `Object.prototype.hasOwnProperty.call()` and `Object.create(null)` dictionaries.
-* Validate that parsed JSON represents a plain dictionary and not an array or corrupted structure.
+To guarantee negligible storage footprint and prevent unbounded memory growth:
+* **Source Path Ceiling:** Capped at a maximum of **50 distinct source paths** (using FIFO recycling for oldest paths).
+* **Destination Ceiling:** Capped at a maximum of **5 destinations** per source path (pruning the weakest transition count when exceeded).
+* **Count Cap:** Transition counts are capped at **100,000** to prevent numeric overflow.
+* **Storage Footprint:** The entire matrix occupies less than **1 KB** of client storage.
+* **Zero External Telemetry:** All training and inference execute 100% locally on the client.
 
 ---
 
-## 5. Programmatic Querying
+## 5. Tampered Storage & Prototype Pollution Sanitization
 
-You can inspect the Markov model's current top prediction for any path via the exported `predictNextLink` function:
+When loading matrices from `localStorage` or `IndexedDB`, Flash Page runs `sanitizeMatrix()`:
+* **Prototype Pollution Immunity:** Strips forbidden keys (`__proto__`, `constructor`, `prototype`).
+* **Numeric Sanitization:** Verifies counts are positive finite numbers; discards `NaN`, `Infinity`, and negative values.
+* **Structure Validation:** Ensures parsed payloads are plain objects and not arrays or primitives.
+
+---
+
+## 6. Programmatic Querying & APIs
+
+You can query predictions and record custom transitions programmatically:
 
 ```javascript
-import { predictNextLink } from 'flash-page'
+import { predictNextLink, recordTransition, recordTransition2 } from 'flash-page'
 
-const nextLikelyPage = predictNextLink(window.location.pathname)
+// 1. Record custom multi-step transition
+recordTransition2('/onboarding/step-1', '/onboarding/step-2', '/onboarding/step-3')
 
-if (nextLikelyPage) {
-    console.log(`[Flash Page AI] Highest probability next route: ${nextLikelyPage}`)
+// 2. Query prediction using current and previous path
+const nextRoute = predictNextLink(location.pathname, sessionStorage.getItem('flash_last_path'))
+if (nextRoute) {
+    console.log(`[Flash Page AI] Next predicted route: ${nextRoute}`)
 }
 ```
 

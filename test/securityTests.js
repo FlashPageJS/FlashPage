@@ -727,4 +727,113 @@ assert.equal(appendedElements.length, 0, 'resetEngine must cleanly flush all inj
 
 console.log('    ✓ DOM element memory leak capping and lifecycle cleanup verified')
 
+// ==========================================
+// 21. PROTOCOL-RELATIVE BACKSLASH EVASION DEFENSE
+// ==========================================
+console.log('  21. Verifying protocol-relative backslash evasion rejection (/\\, \\\\, \\/)...')
+
+setConfig({ allowExternalLinks: false })
+const backslashEvasions = [
+    '/\\evil-phishing.com/login',
+    '\\evil-phishing.com/login',
+    '\\\\evil-phishing.com/login',
+    '\\/evil-phishing.com/login'
+]
+
+for (const evasion of backslashEvasions) {
+    const evasionAnchor = { ...baseAnchor, href: evasion }
+    assert.equal(isPreloadable(evasionAnchor), false, `Backslash protocol-relative evasion must be rejected: ${evasion}`)
+}
+console.log('    ✓ All protocol-relative backslash evasions strictly neutralized')
+
+// ==========================================
+// 22. PRECONNECT ORIGINS PROTOCOL VALIDATION & INJECTION DEFENSE
+// ==========================================
+console.log('  22. Verifying preconnectOrigins protocol validation & scheme injection defense...')
+
+import { preconnectOrigins, getPreconnectedOrigins, resetSubresources } from '../src/subresources.js'
+
+resetSubresources()
+const injectedOrigins = [
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'vbscript:msgbox(1)',
+    'file:///etc/passwd',
+    'https://fonts.googleapis.com',
+    'http://insecure.example.com'
+]
+
+preconnectOrigins(injectedOrigins)
+const activeOrigins = getPreconnectedOrigins()
+assert.ok(!activeOrigins.has('javascript:alert(1)'), 'javascript: scheme must be rejected by preconnectOrigins')
+assert.ok(!activeOrigins.has('data:text/html,<script>alert(1)</script>'), 'data: scheme must be rejected by preconnectOrigins')
+assert.ok(!activeOrigins.has('file:///etc/passwd'), 'file: scheme must be rejected by preconnectOrigins')
+assert.ok(activeOrigins.has('https://fonts.googleapis.com'), 'Valid https origin must be normalized and accepted')
+assert.ok(activeOrigins.has('http://insecure.example.com'), 'Valid http origin must be accepted')
+console.log('    ✓ preconnectOrigins strictly enforces http/https protocol isolation')
+
+// ==========================================
+// 23. HTMX MUTATION LINKS DEFENSE (hx-put, hx-patch)
+// ==========================================
+console.log('  23. Verifying HTMX mutation verbs defense (hx-put, hx-patch)...')
+
+const hxPutAnchor = {
+    ...baseAnchor,
+    hasAttribute: (attr) => attr === 'hx-put'
+}
+assert.equal(isPreloadable(hxPutAnchor), false, 'hx-put mutation links must be strictly filtered')
+
+const hxPatchAnchor = {
+    ...baseAnchor,
+    hasAttribute: (attr) => attr === 'hx-patch'
+}
+assert.equal(isPreloadable(hxPatchAnchor), false, 'hx-patch mutation links must be strictly filtered')
+console.log('    ✓ All HTMX mutation verbs (POST, DELETE, PUT, PATCH) strictly filtered')
+
+// ==========================================
+// 24. MARKOV TAMPERED STORAGE & NAN SANITIZATION DEFENSE
+// ==========================================
+console.log('  24. Verifying tampered storage prototype pollution and NaN sanitization in Markov...')
+
+// Simulate tampered localStorage payload with __proto__ and NaN values
+globalThis.localStorage.setItem('flash_markov', JSON.stringify({
+    '__proto__': { 'pollutedStorage': true },
+    '/valid-path': {
+        '__proto__': 100,
+        '/dest-nan': NaN,
+        '/dest-infinite': Infinity,
+        '/dest-negative': -5,
+        '/dest-safe': 5
+    }
+}))
+
+const predictedSafe = predictNextLink('/valid-path')
+assert.equal(({}).pollutedStorage, undefined, 'Object.prototype must not be polluted from tampered storage')
+assert.equal(predictedSafe, '/dest-safe', 'Sanitizer must discard NaN/negative transitions and pick valid dest')
+console.log('    ✓ Tampered storage prototype pollution and NaN values safely sanitized')
+
+// ==========================================
+// 25. SERVICE WORKER REGISTRATION & SENSITIVE PATH AUDIT
+// ==========================================
+console.log('  25. Verifying Service Worker registration scheme defense & sensitive cache protection...')
+
+import { registerServiceWorker } from '../src/sw-register.js'
+
+// 1. Dangerous scheme injection on registerServiceWorker
+const maliciousSwPaths = [
+    'javascript:alert(1)',
+    'data:text/javascript,evil()',
+    'vbscript:msgbox(1)',
+    '  javascript:doEvil()  ',
+    '',
+    null,
+    undefined
+]
+
+for (const badPath of maliciousSwPaths) {
+    const regResult = await registerServiceWorker(badPath)
+    assert.equal(regResult, null, `Malicious or invalid service worker path must be rejected: ${badPath}`)
+}
+console.log('    ✓ Dangerous Service Worker registration schemes (javascript:, data:, vbscript:) neutralized')
+
 console.log('\n🔒 ALL SECURITY, EXPLOIT & EDGE CASE AUDITS PASSED WITH ZERO VULNERABILITIES!')

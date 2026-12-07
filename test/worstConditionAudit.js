@@ -76,7 +76,9 @@ import {
     setConfig,
     resetConfig,
     recordTransition,
+    recordTransition2,
     predictNextLink,
+    registerServiceWorker,
     preconnectOrigins,
     getMetrics,
     useFlashPage,
@@ -261,9 +263,11 @@ console.log('\n--- Section 6: Markov AI Model Memory Safety & Prototype Pollutio
 recordTransition('__proto__', 'polluted')
 recordTransition('constructor', 'polluted')
 recordTransition('prototype', 'polluted')
+recordTransition2('__proto__', 'constructor', 'polluted2')
 
 assert(Object.prototype.polluted === undefined, 'Prototype pollution strictly prevented on Object.prototype')
 assert({}.polluted === undefined, 'Plain object prototype remains unpolluted')
+assert(Object.prototype.polluted2 === undefined, '2nd-order Markov prototype pollution strictly prevented')
 
 // Stress test Markov memory ceiling (100 unique paths)
 for (let i = 1; i <= 100; i++) {
@@ -276,7 +280,7 @@ const predicted = predictNextLink('/source-path-100')
 assert(typeof predicted === 'string' || predicted === null, 'Markov model returns valid destination without corruption')
 
 // SECTION 7: MULTI-OPTION VERIFICATION ACROSS ALL 28 MASTER PARAMETERS
-console.log('\n--- Section 7: Multi-Option Verification Across All 28 Master Parameters ---')
+console.log('\n--- Section 7: Multi-Option Verification Across All 31 Master Parameters ---')
 
 // 1. Intensity Modes (All 6 core modes)
 const intensityModes = [65, 120, 300, 'mousedown', 'mousedown-only', 'viewport', 'viewport-all', 'predictive', 'intent-cone']
@@ -358,7 +362,10 @@ const full28Config = {
     isolateHeatmaps: true,
     cartSafeguards: true,
     priorityQueue: true,
-    preconnectCdn: true
+    preconnectCdn: true,
+    crossOriginProxy: true,
+    markovPersistence: 'indexeddb',
+    serviceWorker: true
 }
 init(full28Config)
 const activeCfg = getConfig()
@@ -389,6 +396,9 @@ assert(activeCfg.isolateHeatmaps === true, 'Master param 25 (isolateHeatmaps) ve
 assert(activeCfg.cartSafeguards === true, 'Master param 26 (cartSafeguards) verified')
 assert(activeCfg.priorityQueue === true, 'Master param 27 (priorityQueue) verified')
 assert(activeCfg.preconnectCdn === true, 'Master param 28 (preconnectCdn) verified')
+assert(activeCfg.crossOriginProxy === true, 'Master param 29 (crossOriginProxy) verified')
+assert(activeCfg.markovPersistence === 'indexeddb', 'Master param 30 (markovPersistence) verified')
+assert(activeCfg.serviceWorker === true, 'Master param 31 (serviceWorker) verified')
 
 // 8. Framework Hook & Adapter Parity
 const hook = useFlashPage()
@@ -401,6 +411,8 @@ assert(typeof hook.toggleHUD === 'function', 'useFlashPage exports toggleHUD')
 assert(typeof hook.isPreloadable === 'function', 'useFlashPage exports isPreloadable')
 assert(typeof hook.isUrlPreloadable === 'function', 'useFlashPage exports isUrlPreloadable')
 assert(typeof hook.predictNextLink === 'function', 'useFlashPage exports predictNextLink')
+assert(typeof hook.recordTransition2 === 'function', 'useFlashPage exports recordTransition2')
+assert(typeof hook.registerServiceWorker === 'function', 'useFlashPage exports registerServiceWorker')
 assert(typeof hook.preconnectOrigins === 'function', 'useFlashPage exports preconnectOrigins')
 assert(typeof hook.isServerHealthy === 'function', 'useFlashPage exports isServerHealthy')
 assert(typeof hook.isEnvironmentEligible === 'function', 'useFlashPage exports isEnvironmentEligible')

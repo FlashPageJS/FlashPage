@@ -1,0 +1,10 @@
+# Flash Page: Shopify Theme App Extension Configuration
+# Official Shopify CLI 3.x Configuration for Online Store 2.0 Theme App Extensions
+
+name = "flash-page-instant-navigation"
+type = "theme"
+
+[extensions]
+name = "Flash Page Instant Speed"
+handle = "flash-page-instant-speed"
+type = "theme_app_extension"

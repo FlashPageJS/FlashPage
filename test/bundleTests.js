@@ -31,6 +31,8 @@ const expectedFullExports = [
     'predictNextLink',
     'preload',
     'recordTransition',
+    'recordTransition2',
+    'registerServiceWorker',
     'resetConfig',
     'setBackpressure',
     'setCachedBattery',

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import { isPreloadable, status, getMetrics, setConfig, resetConfig } from '../flashpage.js'
 import { parseRetryAfter } from '../src/engines.js'
-import { recordTransition } from '../src/markov.js'
+import { recordTransition, recordTransition2, predictNextLink, resetMarkovState } from '../src/markov.js'
 import { parseDatasetConfig } from '../src/config.js'
 import { findAnchorFromEvent } from '../src/input.js'
 import { collectAnchors } from '../src/viewport.js'
@@ -312,7 +312,48 @@ globalThis.window.Sentry = {
 dispatchExporters(sampleMetric, { analytics: 'sentry' })
 assert.equal(sentryBreadcrumb.category, 'flash.navigation', 'Sentry category should be flash.navigation')
 
-// 5. Beacon API
+// 5. OpenTelemetry (OTel) exporter - Tracer SDK & CustomEvent fallback
+let otelSpanAttrs = {}
+let otelSpanEnded = false
+globalThis.window.opentelemetry = {
+    trace: {
+        getTracer: (name) => {
+            assert.equal(name, 'flash-page')
+            return {
+                startSpan: (spanName) => {
+                    assert.equal(spanName, 'flash.navigation')
+                    return {
+                        setAttribute: (k, v) => { otelSpanAttrs[k] = v },
+                        end: () => { otelSpanEnded = true }
+                    }
+                }
+            }
+        }
+    }
+}
+dispatchExporters(sampleMetric, { analytics: 'otel' })
+assert.equal(otelSpanEnded, true, 'OTel span should end after recording attributes')
+assert.equal(otelSpanAttrs['flash.url'], 'https://example.com/test')
+assert.equal(otelSpanAttrs['flash.lcp_saved_ms'], 280)
+delete globalThis.window.opentelemetry
+
+let otelEventDispatched = null
+globalThis.CustomEvent = function(type, init) { return { type, detail: init.detail } }
+globalThis.window.dispatchEvent = (ev) => { otelEventDispatched = ev; return true }
+dispatchExporters(sampleMetric, { analytics: 'otel' })
+assert.equal(otelEventDispatched.type, 'otel:span', 'OTel fallback should dispatch otel:span CustomEvent')
+assert.equal(otelEventDispatched.detail.attributes['flash.was_prerendered'], true)
+
+// 6. Predictive Intelligence 2.0 (2nd-order Markov + memory persistence)
+resetMarkovState()
+setConfig({ markovPersistence: 'memory' })
+recordTransition2('/home', '/pricing', '/signup')
+recordTransition2('/home', '/pricing', '/signup')
+assert.equal(predictNextLink('/pricing', '/home'), '/signup', 'Should predict 2nd-order sequence in memory mode')
+resetConfig()
+resetMarkovState()
+
+// 7. Beacon API
 let beaconDispatched = null
 setMockNavigator({
     sendBeacon: (url, body) => { beaconDispatched = { url, body } }

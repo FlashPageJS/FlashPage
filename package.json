@@ -1,6 +1,6 @@
 {
   "name": "flash-page",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Smart prefetching and Speculation Rules manager with cursor trajectory prediction and server backpressure protection.",
   "type": "module",
   "main": "./flashpage.js",
@@ -26,6 +26,8 @@
     "flashpage.min.js",
     "flashpage.lite.js",
     "flashpage.lite.min.js",
+    "flashpage.sw.js",
+    "flashpage.sw.min.js",
     "flashpage.d.ts",
     "flashpage.lite.d.ts",
     "src",
@@ -56,7 +58,7 @@
     "test:worst": "node ./test/worstConditionAudit.js",
     "test:server": "node ./test/index.js 8085",
     "test:live": "node ./test/index.js 8085",
-    "check": "node --check flashpage.js flashpage.min.js flashpage.lite.js flashpage.lite.min.js && find src test scripts -name '*.js' -exec node --check {} +",
+    "check": "node --check flashpage.js flashpage.min.js flashpage.lite.js flashpage.lite.min.js flashpage.sw.js flashpage.sw.min.js && find src test scripts integrations/edge -name '*.js' -exec node --check {} +",
     "release": "node ./scripts/release.js"
   },
   "keywords": [

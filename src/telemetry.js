@@ -88,7 +88,9 @@ export function dispatchExporters(metric, config = getConfig()) {
             const loc = typeof location !== 'undefined' ? location.href : undefined
             const parsed = new URL(config.beaconUrl, loc)
             if (['http:', 'https:'].includes(parsed.protocol)) {
-                navigator.sendBeacon(config.beaconUrl, JSON.stringify(metric))
+                if (!(typeof location !== 'undefined' && location.protocol === 'https:' && parsed.protocol === 'http:')) {
+                    navigator.sendBeacon(config.beaconUrl, JSON.stringify(metric))
+                }
             }
         } catch {}
     }
@@ -118,10 +120,41 @@ export function dispatchExporters(metric, config = getConfig()) {
                 level: 'info'
             })
         } catch {}
+    } else if (config.analytics === 'otel') {
+        try {
+            if (typeof window !== 'undefined') {
+                if (window.opentelemetry && typeof window.opentelemetry.trace?.getTracer === 'function') {
+                    const tracer = window.opentelemetry.trace.getTracer('flash-page')
+                    const span = tracer.startSpan('flash.navigation')
+                    span.setAttribute('flash.url', metric.url)
+                    span.setAttribute('flash.converted', metric.converted)
+                    span.setAttribute('flash.was_prerendered', metric.wasPrerendered)
+                    span.setAttribute('flash.lcp_saved_ms', metric.lcpSavedMs)
+                    span.setAttribute('flash.duration_ms', metric.duration)
+                    span.setAttribute('flash.transfer_size_bytes', metric.transferSize)
+                    span.end()
+                } else if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+                    window.dispatchEvent(new CustomEvent('otel:span', {
+                        detail: {
+                            name: 'flash.navigation',
+                            attributes: {
+                                'flash.url': metric.url,
+                                'flash.converted': metric.converted,
+                                'flash.was_prerendered': metric.wasPrerendered,
+                                'flash.lcp_saved_ms': metric.lcpSavedMs,
+                                'flash.duration_ms': metric.duration,
+                                'flash.transfer_size_bytes': metric.transferSize
+                            }
+                        }
+                    }))
+                }
+            }
+        } catch {}
     }
 }
 
 export function recordInitiatedPreload(url) {
+    if (!url || typeof url !== 'string') return
     try {
         const raw = sessionStorage.getItem('flash_preloads')
         let list = []

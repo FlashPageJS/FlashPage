@@ -74,53 +74,94 @@ export function setupDocumentSpeculationRules() {
             ? 'conservative'
             : 'moderate'
 
-        const documentRule = {
-            [action]: [
-                {
-                    source: 'document',
-                    where: {
-                        and: [
-                            { href_matches: '/*' },
-                            ...(config.whitelist ? [{ selector_matches: '[data-flash], [data-instant]' }] : []),
-                            {
-                                not: {
-                                    selector_matches: [
-                                        '[data-no-flash]',
-                                        '[data-no-instant]',
-                                        '[download]',
-                                        '[target="_blank"]',
-                                        '[rel~="nofollow"]',
-                                        '[data-method]',
-                                        '[data-turbo-method]',
-                                        '[hx-post]',
-                                        '[hx-delete]',
-                                        '[href*="/logout"]',
-                                        '[href*="/signout"]',
-                                        '[href*="/delete"]',
-                                        '[href*="/destroy"]',
-                                        '[href*="/remove"]',
-                                        '[href*="action=delete"]',
-                                        '[href*="action=logout"]',
-                                        '[href*="do=delete"]',
-                                        '[href*="do=logout"]',
-                                        ...(config.cartSafeguards ? [
-                                            '[href*="/cart"]',
-                                            '[href*="/checkout"]',
-                                            '[href*="/basket"]',
-                                            '[href*="/my-account"]',
-                                            '[href*="add-to-cart="]',
-                                            '[data-cart-action]',
-                                            '[data-add-to-cart]',
-                                            '.add_to_cart_button',
-                                        ] : [])
-                                    ].join(', ')
-                                }
+        const rulesList = [
+            {
+                source: 'document',
+                where: {
+                    and: [
+                        { href_matches: '/*' },
+                        ...(config.whitelist ? [{ selector_matches: '[data-flash], [data-instant]' }] : []),
+                        {
+                            not: {
+                                selector_matches: [
+                                    '[data-no-flash]',
+                                    '[data-no-instant]',
+                                    '[download]',
+                                    '[target="_blank"]',
+                                    '[rel~="nofollow"]',
+                                    '[data-method]',
+                                    '[data-turbo-method]',
+                                    '[hx-post]',
+                                    '[hx-delete]',
+                                    '[hx-put]',
+                                    '[hx-patch]',
+                                    '[href*="/logout"]',
+                                    '[href*="/signout"]',
+                                    '[href*="/delete"]',
+                                    '[href*="/destroy"]',
+                                    '[href*="/remove"]',
+                                    '[href*="action=delete"]',
+                                    '[href*="action=logout"]',
+                                    '[href*="do=delete"]',
+                                    '[href*="do=logout"]',
+                                    ...(config.cartSafeguards ? [
+                                        '[href*="/cart"]',
+                                        '[href*="/checkout"]',
+                                        '[href*="/basket"]',
+                                        '[href*="/my-account"]',
+                                        '[href*="add-to-cart="]',
+                                        '[data-cart-action]',
+                                        '[data-add-to-cart]',
+                                        '.add_to_cart_button',
+                                    ] : [])
+                                ].join(', ')
                             }
-                        ]
-                    },
-                    eagerness,
-                }
-            ]
+                        }
+                    ]
+                },
+                eagerness,
+            }
+        ]
+
+        if (config.allowExternalLinks && config.crossOriginProxy && action === 'prefetch') {
+            rulesList.push({
+                source: 'document',
+                where: {
+                    and: [
+                        { href_matches: 'https://*/*' },
+                        ...(config.whitelist ? [{ selector_matches: '[data-flash], [data-instant]' }] : []),
+                        {
+                            not: {
+                                selector_matches: [
+                                    '[data-no-flash]',
+                                    '[data-no-instant]',
+                                    '[download]',
+                                    '[rel~="nofollow"]',
+                                    '[data-method]',
+                                    '[data-turbo-method]',
+                                    '[hx-post]',
+                                    '[hx-delete]',
+                                    '[hx-put]',
+                                    '[hx-patch]',
+                                    ...(config.cartSafeguards ? [
+                                        '[href*="/cart"]',
+                                        '[href*="/checkout"]',
+                                        '[href*="/basket"]',
+                                        '[href*="add-to-cart="]',
+                                        '.add_to_cart_button',
+                                    ] : [])
+                                ].join(', ')
+                            }
+                        }
+                    ]
+                },
+                requires: ['anonymous-client-ip-when-cross-origin'],
+                eagerness: 'conservative',
+            })
+        }
+
+        const documentRule = {
+            [action]: rulesList
         }
 
         script.textContent = JSON.stringify(documentRule).replace(/<\/script/gi, '<\\/script')
@@ -144,11 +185,29 @@ export function preloadUsingSpeculationList(url, type) {
         script.setAttribute('nonce', sanitizedNonce)
     }
     const safeType = type === 'prerender' ? 'prerender' : 'prefetch'
+
+    let isCrossOrigin = false
+    try {
+        const loc = typeof location !== 'undefined' ? location.href : undefined
+        if (loc) {
+            const parsed = new URL(url, loc)
+            if (parsed.origin !== location.origin) {
+                isCrossOrigin = true
+            }
+        }
+    } catch {}
+
+    const ruleObj = {
+        source: 'list',
+        urls: [url]
+    }
+
+    if (isCrossOrigin && config.crossOriginProxy && safeType === 'prefetch') {
+        ruleObj.requires = ['anonymous-client-ip-when-cross-origin']
+    }
+
     script.textContent = JSON.stringify({
-        [safeType]: [{
-            source: 'list',
-            urls: [url]
-        }]
+        [safeType]: [ruleObj]
     }).replace(/<\/script/gi, '<\\/script')
     const target = document.head || document.documentElement
     if (target) {
@@ -158,12 +217,19 @@ export function preloadUsingSpeculationList(url, type) {
             const old = _activeRuleNodes.shift()
             if (old && old.parentNode) old.parentNode.removeChild(old)
         }
+    } else {
+        return Promise.resolve()
     }
     return new Promise(resolve => setTimeout(resolve, 400))
 }
 
 export function preloadUsingLink(url, priority = 'auto') {
     return new Promise((resolve) => {
+        const target = (typeof document !== 'undefined') ? (document.head || document.documentElement) : null
+        if (!target) {
+            resolve()
+            return
+        }
         const link = document.createElement('link')
         link.rel = 'prefetch'
         link.href = url
@@ -182,14 +248,11 @@ export function preloadUsingLink(url, priority = 'auto') {
         link.addEventListener('load', done, { once: true })
         link.addEventListener('error', done, { once: true })
         setTimeout(done, 500)
-        const target = document.head || document.documentElement
-        if (target) {
-            target.appendChild(link)
-            _activeLinkNodes.push(link)
-            if (_activeLinkNodes.length > 25) {
-                const old = _activeLinkNodes.shift()
-                if (old && old.parentNode) old.parentNode.removeChild(old)
-            }
+        target.appendChild(link)
+        _activeLinkNodes.push(link)
+        if (_activeLinkNodes.length > 25) {
+            const old = _activeLinkNodes.shift()
+            if (old && old.parentNode) old.parentNode.removeChild(old)
         }
     })
 }
@@ -214,7 +277,8 @@ export async function preloadUsingFetch(url) {
         const config = getConfig()
         // Backpressure handling (429 Too Many Requests or 503 Service Unavailable)
         if (config.backpressure && (res.status === 429 || res.status === 503)) {
-            const retryAfter = parseRetryAfter(res.headers.get('Retry-After'))
+            const rawRetry = res.headers && typeof res.headers.get === 'function' ? res.headers.get('Retry-After') : null
+            const retryAfter = parseRetryAfter(rawRetry)
             setBackpressure(retryAfter)
             logDebug(`Server 429/503 received. Backing off prefetch for ${retryAfter}s`)
         }

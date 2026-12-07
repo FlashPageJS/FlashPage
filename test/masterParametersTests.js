@@ -14,13 +14,15 @@ import {
     resetConfig,
     extractSubresources,
     recordTransition,
+    recordTransition2,
     predictNextLink,
+    registerServiceWorker,
 } from '../flashpage.js'
 
 import { logDebug } from '../src/config.js'
 import { initTelemetry } from '../src/telemetry.js'
 
-console.log('🧪 Starting Flash Page Master Parameters Matrix Test Suite (All 28 Parameters)...')
+console.log('🧪 Starting Flash Page Master Parameters Matrix Test Suite (All 31 Parameters)...')
 
 // Setup global mock browser environment
 globalThis.location = new URL('https://example.com/blog/article-1')
@@ -463,9 +465,13 @@ destroy()
 console.log('  ✓ Parameter 23 (beaconUrl) verified')
 
 // Parameter 24: analytics
-// Native telemetry exporter: 'ga4' | 'datadog' | 'sentry' or callback
+// Native telemetry exporter: 'ga4' | 'datadog' | 'sentry' | 'otel' or callback
 init({ analytics: 'ga4' })
 assert.equal(status().config.analytics, 'ga4', 'analytics can be set to ga4')
+destroy()
+
+init({ analytics: 'otel' })
+assert.equal(status().config.analytics, 'otel', 'analytics can be set to otel')
 destroy()
 
 const customExporter = (m) => {}
@@ -518,4 +524,49 @@ assert.equal(status().config.preconnectCdn, false, 'preconnectCdn can be disable
 destroy()
 console.log('  ✓ Parameter 28 (preconnectCdn) verified')
 
-console.log('\n🎉 ALL 28 MASTER PARAMETERS VERIFIED INDIVIDUALLY AND PASSED WITH 100% SUCCESS!')
+// Parameter 29: crossOriginProxy
+// Routes cross-origin prefetch through Chrome anonymous privacy proxy (requires: anonymous-client-ip-when-cross-origin)
+init({ crossOriginProxy: true })
+assert.equal(status().config.crossOriginProxy, true, 'crossOriginProxy should be true when enabled')
+destroy()
+
+init({ crossOriginProxy: false })
+assert.equal(status().config.crossOriginProxy, false, 'crossOriginProxy should be false by default')
+destroy()
+console.log('  ✓ Parameter 29 (crossOriginProxy) verified')
+
+// Parameter 30: markovPersistence
+// Storage persistence for learned Markov model ('session' | 'indexeddb' | 'memory')
+init({ markovPersistence: 'indexeddb' })
+assert.equal(status().config.markovPersistence, 'indexeddb', 'markovPersistence can be set to indexeddb')
+destroy()
+
+init({ markovPersistence: 'memory' })
+assert.equal(status().config.markovPersistence, 'memory', 'markovPersistence can be set to memory')
+destroy()
+
+init({ markovPersistence: 'session' })
+assert.equal(status().config.markovPersistence, 'session', 'markovPersistence defaults to session')
+destroy()
+console.log('  ✓ Parameter 30 (markovPersistence) verified')
+
+// Parameter 31: serviceWorker
+// Automatically registers companion Service Worker for offline instant navigation
+init({ serviceWorker: true })
+assert.equal(status().config.serviceWorker, true, 'serviceWorker should be true when configured')
+destroy()
+
+init({ serviceWorker: false })
+assert.equal(status().config.serviceWorker, false, 'serviceWorker should be false by default')
+destroy()
+console.log('  ✓ Parameter 31 (serviceWorker) verified')
+
+// Predictive Intelligence 2.0: 2nd-Order Markov Chain Verification
+globalThis.localStorage.clear()
+recordTransition2('/step1', '/step2', '/step3')
+recordTransition2('/step1', '/step2', '/step3')
+const predictedStep3 = predictNextLink('/step2', '/step1')
+assert.equal(predictedStep3, '/step3', '2nd-order Markov prediction should return high-confidence multi-step destination')
+console.log('  ✓ Predictive Intelligence 2.0 (2nd-Order Markov Sequences) verified')
+
+console.log('\n🎉 ALL 31 MASTER PARAMETERS VERIFIED INDIVIDUALLY AND PASSED WITH 100% SUCCESS!')

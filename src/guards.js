@@ -35,6 +35,9 @@ export function isUrlPreloadable(url, config = getConfig(), anchor = null) {
     if (strippedRaw.startsWith('javascript:') || strippedRaw.startsWith('data:') || strippedRaw.startsWith('vbscript:')) {
         return false
     }
+    if (rawTrimmed.startsWith('\\') || rawTrimmed.startsWith('/\\') || rawTrimmed.startsWith('\\/')) {
+        return false
+    }
     if (url.includes('\0') || url.includes('%00')) {
         return false
     }
@@ -73,8 +76,8 @@ export function isUrlPreloadable(url, config = getConfig(), anchor = null) {
         const allowed = config.allowExternalLinks || isMarkedAllow
         if (!allowed) return false
     } else if (!loc && !config.allowExternalLinks && !isMarkedAllow && urlObj.origin) {
-        // In environments without location, default to rejecting absolute external origins
-        if (rawTrimmed.startsWith('http://') || rawTrimmed.startsWith('https://') || rawTrimmed.startsWith('//')) {
+        // In environments without location, default to rejecting absolute external origins and protocol-relative variations (//, /\, \/)
+        if (rawTrimmed.startsWith('http://') || rawTrimmed.startsWith('https://') || /^[/\\]{2,}/.test(rawTrimmed) || /^[/\\][\\/]/.test(rawTrimmed)) {
             return false
         }
     }
@@ -182,7 +185,9 @@ export function isPreloadable(anchor) {
         if (anchor.hasAttribute('data-method') ||
                 anchor.hasAttribute('data-turbo-method') ||
                 anchor.hasAttribute('hx-post') ||
-                anchor.hasAttribute('hx-delete')) {
+                anchor.hasAttribute('hx-delete') ||
+                anchor.hasAttribute('hx-put') ||
+                anchor.hasAttribute('hx-patch')) {
             return false
         }
     }

@@ -1,6 +1,6 @@
 /*! Flash Page: Concurrency Queue Manager */
 
-import { getConfig, logDebug } from './config.js'
+import { getConfig, logDebug, isServerHealthy } from './config.js'
 import { getEngine, setupEngine, preloadUsingSpeculationList, preloadUsingLink, preloadUsingFetch } from './engines.js'
 
 let _preloadedUrls = new Set()
@@ -9,17 +9,20 @@ let _prefetchQueue = []
 let _listeners = []
 
 export function getEffectiveConcurrency(config = getConfig()) {
-    if (!config.adaptiveConcurrency) return config.maxConcurrent
+    const baseConcurrent = (typeof config.maxConcurrent === 'number' && config.maxConcurrent > 0)
+        ? config.maxConcurrent
+        : 3
+    if (!config.adaptiveConcurrency) return baseConcurrent
     if (typeof navigator !== 'undefined' && navigator.connection) {
         const conn = navigator.connection
         if ((typeof conn.downlink === 'number' && conn.downlink >= 10) || (typeof conn.rtt === 'number' && conn.rtt > 0 && conn.rtt < 50)) {
-            return Math.min(6, Math.max(config.maxConcurrent, config.maxConcurrent * 2))
+            return Math.min(6, Math.max(baseConcurrent, baseConcurrent * 2))
         }
         if ((typeof conn.downlink === 'number' && conn.downlink < 1.5) || (typeof conn.rtt === 'number' && conn.rtt > 250)) {
             return 1
         }
     }
-    return config.maxConcurrent
+    return baseConcurrent
 }
 
 export function getPriorityWeight(priority) {
@@ -84,6 +87,11 @@ export function enqueuePrefetch(url, priority = 'auto', onSubresources) {
 
 export function processQueue() {
     const config = getConfig()
+    if (!isServerHealthy()) {
+        _prefetchQueue = []
+        notifyListeners()
+        return
+    }
     const limit = getEffectiveConcurrency(config)
     while (_inflightCount < limit && _prefetchQueue.length > 0) {
         const { url, priority, onSubresources } = _prefetchQueue.shift()

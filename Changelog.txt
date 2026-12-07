@@ -1,6 +1,19 @@
 Flash Page Changelog
 ====================
 
+Version 1.3.0 (December 7, 2026)
+-----------------------------------
+
+Added:
+- Cross-Origin Private Prefetch Proxy (crossOriginProxy): Added support for Chrome's native privacy requirement condition (requires: ["anonymous-client-ip-when-cross-origin"]) in Speculation Rules prefetch rules for external URLs, routing requests through an IP-anonymizing proxy network to prevent third-party cookie/IP leakage until active navigation.
+- Predictive Intelligence 2.0 (2nd-Order Markov Chains & IndexedDB): Upgraded predictive navigation with 2nd-order multi-step transition tracking (recordTransition2) evaluating two-hop sequences (pathA -> pathB -> pathC). Added markovPersistence option ('session', 'indexeddb', 'memory') allowing the learned navigation model to asynchronously persist into browser IndexedDB (flash_page_db) across tab closures and device restarts.
+- Official Shopify Theme App Extension: Added native Shopify Online Store 2.0 App Embed extension in integrations/shopify/ featuring 31 configurable theme settings, Liquid snippets (flash-page.liquid and flash-page-helper.liquid), automated asset compilation, and Ajax Cart API shielding without theme code pollution.
+- Edge & CDN Middleware Templates: Added standalone, production-ready edge middleware templates in integrations/edge/ for Cloudflare Workers (HTMLRewriter streaming injection and Speculation-Rules response header) and Next.js / Vercel Edge Runtime with dynamic persona/cookie profile adaptation.
+- Service Worker Companion (src/sw.js): Added lightweight, high-performance companion Service Worker (flashpage.sw.js and flashpage.sw.min.js) with Cache Storage API streaming cache acceleration, stale-while-revalidate background refresh, RFC 9111 no-store and sensitive path safeguards, and automatic 50-entry LRU trimming.
+- OpenTelemetry (OTel) Telemetry Exporter: Added native 'otel' mode to analytics config, dispatching standardized OpenTelemetry navigation spans (flash.url, flash.converted, flash.was_prerendered, flash.lcp_saved_ms, flash.duration_ms, flash.transfer_size_bytes) via window.opentelemetry or DOM custom event bridge.
+- Security Hardening & Vulnerability Remediation: Neutralized WHATWG backslash protocol-relative evasion (/\\, \\\\, \\/), added recursive safeDecode multi-pass URI decoding for sensitive routes in Service Workers, enforced strict http/https protocol isolation on preconnectOrigins, sanitized tampered Markov storage against prototype pollution and NaN values, added HTMX mutation verbs (hx-put, hx-patch), and blocked mixed-content telemetry beacon downgrade.
+- Master Parameters Matrix Expansion: Expanded Master Parameters Matrix from 28 to 31 parameters (crossOriginProxy, markovPersistence, serviceWorker) with exhaustive test suite coverage across all 6 test suites.
+
 Version 1.2.1 (November 18, 2026)
 -----------------------------------
 

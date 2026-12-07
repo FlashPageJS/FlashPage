@@ -33,7 +33,7 @@ jobs:
       - name: Verify Bundles are Git Clean (No uncommitted bundle drift)
         run: |
           git status --porcelain
-          test -z "$(git status --porcelain flashpage.js flashpage.min.js flashpage.lite.js flashpage.lite.min.js)"
+          test -z "$(git status --porcelain flashpage.js flashpage.min.js flashpage.lite.js flashpage.lite.min.js flashpage.sw.js flashpage.sw.min.js)"
 
       - name: Run Exhaustive & Matrix Test Suites
         run: npm test

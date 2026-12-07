@@ -1,4 +1,4 @@
-/*! Flash Page Lite v1.2.1 - TypeScript Definitions | GPL-3.0-or-later */
+/*! Flash Page Lite v1.3.0 - TypeScript Definitions | GPL-3.0-or-later */
 
 export interface FlashPageConfig {
     /**
@@ -54,8 +54,8 @@ export interface FlashPageConfig {
     /** HTTP(S) endpoint URL to stream navigation metrics via navigator.sendBeacon */
     beaconUrl?: string | null;
 
-    /** Native telemetry exporter: 'ga4' | 'datadog' | 'sentry' or custom callback function */
-    analytics?: 'ga4' | 'datadog' | 'sentry' | ((metric: FlashPageMetric) => void) | null;
+    /** Native telemetry exporter: 'ga4' | 'datadog' | 'sentry' | 'otel' or custom callback function */
+    analytics?: 'ga4' | 'datadog' | 'sentry' | 'otel' | ((metric: FlashPageMetric) => void) | null;
 
     /** Automatically pause Hotjar, Clarity, and FullStory during speculation to prevent false-positive tracking (default: true) */
     isolateHeatmaps?: boolean;
@@ -68,6 +68,15 @@ export interface FlashPageConfig {
 
     /** Injects preconnect and dns-prefetch tags for external CDN assets discovered in prefetched HTML (default: true) */
     preconnectCdn?: boolean;
+
+    /** Whether to route cross-origin prefetch requests through Chrome's anonymous privacy proxy (default: false) */
+    crossOriginProxy?: boolean;
+
+    /** Storage persistence mechanism for the learned Markov navigation model ('session' | 'indexeddb' | 'memory') (default: 'session') */
+    markovPersistence?: 'session' | 'indexeddb' | 'memory';
+
+    /** Automatically register Flash Page Service Worker companion (default: false) */
+    serviceWorker?: boolean;
 
     /** Custom filter predicate to allow or deny preloading a specific anchor */
     filter?: (url: URL, element: HTMLAnchorElement) => boolean;

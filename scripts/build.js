@@ -362,6 +362,16 @@ async function syncWordPressAssets() {
     } catch {}
 }
 
+async function syncShopifyAssets() {
+    const shopifyAssetsDir = path.resolve(ROOT, 'integrations/shopify/assets')
+    try {
+        await fs.mkdir(shopifyAssetsDir, { recursive: true })
+        await fs.copyFile(path.resolve(ROOT, 'flashpage.min.js'), path.resolve(shopifyAssetsDir, 'flashpage.min.js'))
+        await fs.copyFile(path.resolve(ROOT, 'flashpage.lite.min.js'), path.resolve(shopifyAssetsDir, 'flashpage.lite.min.js'))
+        console.log('🛍️ Synchronized Shopify Extension Assets')
+    } catch {}
+}
+
 async function packageWordPressPlugin() {
     const distDir = path.resolve(ROOT, 'dist')
     const wpBaseDir = path.resolve(ROOT, 'integrations/wordpress')
@@ -384,12 +394,27 @@ async function packageWordPressPlugin() {
     }
 }
 
+async function buildServiceWorker() {
+    const swSrc = path.resolve(SRC, 'sw.js')
+    const swDest = path.resolve(ROOT, 'flashpage.sw.js')
+    const swMinDest = path.resolve(ROOT, 'flashpage.sw.min.js')
+
+    let content = await fs.readFile(swSrc, 'utf8')
+    content = content.replace(/Flash Page Service Worker Companion v\d+\.\d+\.\d+/g, `Flash Page Service Worker Companion v${VERSION}`)
+    await fs.writeFile(swDest, content, 'utf8')
+    console.log(`📦 Bundled: ${path.relative(ROOT, swDest)} (${content.length} bytes)`)
+
+    await minifyCode(content, swMinDest)
+}
+
 async function build() {
     console.log(`🚀 Building Flash Page Enterprise Bundles (v${VERSION})...`)
     await bundleModule(path.resolve(SRC, 'index.js'), path.resolve(ROOT, 'flashpage.js'), false)
     await bundleModule(path.resolve(SRC, 'index-lite.js'), path.resolve(ROOT, 'flashpage.lite.js'), true)
+    await buildServiceWorker()
     await updateDtsHeaders()
     await syncWordPressAssets()
+    await syncShopifyAssets()
     await packageWordPressPlugin()
     console.log('✅ All Bundles Built Successfully!')
 }

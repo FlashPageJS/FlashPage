@@ -20,10 +20,11 @@ export function resetSubresources() {
 
 export function extractSubresources(htmlText) {
     if (!htmlText || typeof htmlText !== 'string') return []
+    const headChunk = htmlText.length > 262144 ? htmlText.slice(0, 262144) : htmlText
     const subresources = []
 
     // Extract <link ...> tags and check for rel="stylesheet" or as="font" regardless of attribute order
-    const linkMatches = htmlText.matchAll(/<link\b([^>]+)>/gi)
+    const linkMatches = headChunk.matchAll(/<link\b([^>]+)>/gi)
     for (const m of linkMatches) {
         const attrs = m[1]
         const isStylesheet = /\brel\s*=\s*(?:["']stylesheet["']|stylesheet\b)/i.test(attrs)
@@ -66,22 +67,32 @@ export function preconnectOrigins(origins) {
     const target = document.head || document.documentElement
     if (!target) return
 
-    for (const origin of origins) {
-        if (!origin || _preconnectedOrigins.has(origin)) continue
+    for (const rawOrigin of origins) {
+        if (!rawOrigin || typeof rawOrigin !== 'string') continue
+        let safeOrigin
+        try {
+            const parsed = new URL(rawOrigin)
+            if (!['http:', 'https:'].includes(parsed.protocol)) continue
+            safeOrigin = parsed.origin
+        } catch {
+            continue
+        }
+
+        if (_preconnectedOrigins.has(safeOrigin)) continue
         if (_preconnectedOrigins.size >= 20) break
-        _preconnectedOrigins.add(origin)
+        _preconnectedOrigins.add(safeOrigin)
 
         try {
             const linkPreconnect = document.createElement('link')
             linkPreconnect.rel = 'preconnect'
-            linkPreconnect.href = origin
+            linkPreconnect.href = safeOrigin
             linkPreconnect.crossOrigin = ''
             linkPreconnect.setAttribute('data-flash-preconnect', '')
             target.appendChild(linkPreconnect)
 
             const linkDns = document.createElement('link')
             linkDns.rel = 'dns-prefetch'
-            linkDns.href = origin
+            linkDns.href = safeOrigin
             linkDns.setAttribute('data-flash-dns', '')
             target.appendChild(linkDns)
         } catch {}
@@ -94,7 +105,7 @@ export function prewarmSubresources(htmlText, config = getConfig()) {
     assets.forEach((assetUrl) => {
         try {
             const parsed = new URL(assetUrl, loc ? loc.href : undefined)
-            if (['http:', 'https:'].includes(parsed.protocol)) {
+            if (['http:', 'https:'].includes(parsed.protocol) && typeof fetch === 'function') {
                 fetch(assetUrl, { priority: 'low', mode: 'no-cors' }).catch(() => {})
             }
         } catch {}

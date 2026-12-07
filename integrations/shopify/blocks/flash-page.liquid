@@ -1,0 +1,300 @@
+{% comment %}
+  Flash Page - Official Shopify Theme App Extension (App Embed Block)
+  Instant Speculative Navigation & Core Web Vitals Acceleration for Shopify Online Store 2.0
+  Compatible with Dawn, Refresh, Sense, Prestige, Impulse, and all OS 2.0 themes.
+{% endcomment %}
+
+{%- liquid
+  assign edition = block.settings.bundle_edition | default: 'full'
+  if edition == 'lite'
+    assign script_file = 'flashpage.lite.min.js'
+  else
+    assign script_file = 'flashpage.min.js'
+  endif
+
+  assign show_hud = false
+  if block.settings.hud_enabled
+    if block.settings.hud_admin_only
+      if request.design_mode
+        assign show_hud = true
+      endif
+    else
+      assign show_hud = true
+    endif
+  endif
+-%}
+
+<!-- Flash Page Engine v1.3.0 -->
+<script
+  type="module"
+  src="{{ script_file | asset_url }}"
+  data-flash-intensity="{{ block.settings.intensity | escape }}"
+  data-flash-specrules="{{ block.settings.specrules | escape }}"
+  data-flash-max-concurrent="{{ block.settings.max_concurrent | escape }}"
+  {% if block.settings.delay_hover > 0 %}data-flash-delay-on-hover="{{ block.settings.delay_hover | escape }}"{% endif %}
+  {% if block.settings.cart_safeguards %}data-flash-cart-safeguards{% else %}data-flash-no-cart-safeguards{% endif %}
+  {% if block.settings.priority_queue %}data-flash-priority-queue{% else %}data-flash-no-priority-queue{% endif %}
+  {% if block.settings.preconnect_cdn %}data-flash-preconnect-cdn{% else %}data-flash-no-preconnect-cdn{% endif %}
+  {% if block.settings.cross_origin_proxy %}data-flash-cross-origin-proxy{% endif %}
+  {% if block.settings.service_worker %}data-flash-service-worker{% endif %}
+  {% if block.settings.adaptive_concurrency %}data-flash-adaptive-concurrency{% endif %}
+  {% if block.settings.subresources %}data-flash-subresources{% endif %}
+  {% if block.settings.isolate_heatmaps %}data-flash-isolate-heatmaps{% else %}data-flash-no-isolate-heatmaps{% endif %}
+  {% if block.settings.markov_enabled %}
+    data-flash-markov-persistence="{{ block.settings.markov_persistence | escape }}"
+  {% else %}
+    data-flash-no-markov
+  {% endif %}
+  {% if show_hud %}data-flash-hud{% endif %}
+  {% if block.settings.debug %}data-flash-debug{% endif %}
+  {% if block.settings.analytics != 'none' %}data-flash-analytics="{{ block.settings.analytics | escape }}"{% endif %}
+  {% if block.settings.beacon_url != blank %}data-flash-beacon-url="{{ block.settings.beacon_url | escape }}"{% endif %}
+></script>
+
+<script>
+  // Extended Shopify Runtime Guards and Custom Merchant Filters
+  (function() {
+    var customExclusions = {{ block.settings.custom_exclusions | json }} || '';
+    var excludedPaths = [];
+    if (customExclusions) {
+      excludedPaths = customExclusions.split(',').map(function(p) { return p.trim().toLowerCase(); }).filter(Boolean);
+    }
+
+    window.flashPageConfig = window.flashPageConfig || {};
+    window.flashPageConfig.filter = function(url, anchor) {
+      var path = (url.pathname || '').toLowerCase();
+
+      // 1. Core Shopify Cart & Checkout Guards (Exact Segment Matching)
+      if (/(^|\/)(cart|checkout|basket|account|challenge|orders)(\/|$|\.)/i.test(path)) {
+        return false;
+      }
+
+      // 2. Shopify Ajax Cart API Protection
+      if (path.indexOf('/cart/add') !== -1 || path.indexOf('/cart/change') !== -1 || path.indexOf('/cart/clear') !== -1 || path.indexOf('/cart/update') !== -1) {
+        return false;
+      }
+
+      // 3. User-defined Merchant Exclusions
+      for (var i = 0; i < excludedPaths.length; i++) {
+        if (path.indexOf(excludedPaths[i]) !== -1) {
+          return false;
+        }
+      }
+
+      // 4. Cart Drawer Buttons & Forms
+      if (anchor && (anchor.hasAttribute('data-cart-action') || anchor.hasAttribute('data-add-to-cart') || anchor.classList.contains('cart__checkout-button'))) {
+        return false;
+      }
+
+      return true;
+    };
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Flash Page Speed",
+  "target": "body",
+  "settings": [
+    {
+      "type": "header",
+      "content": "⚡ Core Engine Configuration"
+    },
+    {
+      "type": "select",
+      "id": "bundle_edition",
+      "label": "Distribution Bundle Edition",
+      "default": "full",
+      "options": [
+        { "value": "full", "label": "Full Edition (Predictive AI, Preconnect, Telemetry)" },
+        { "value": "lite", "label": "Lite Edition (Ultra-lean 20 KB bundle)" }
+      ]
+    },
+    {
+      "type": "select",
+      "id": "intensity",
+      "label": "Preload Trigger Strategy",
+      "default": "65",
+      "options": [
+        { "value": "65", "label": "Standard Hover (65ms intentionality delay)" },
+        { "value": "120", "label": "Conservative Hover (120ms delay)" },
+        { "value": "300", "label": "Cautious Hover (300ms delay)" },
+        { "value": "mousedown", "label": "On Press / Tap (Zero Hover Overhead)" },
+        { "value": "mousedown-only", "label": "Press / Tap Only (No Desktop Hover)" },
+        { "value": "intent-cone", "label": "Predictive Cursor Velocity Cone" },
+        { "value": "viewport", "label": "Visible on Mobile Screens" },
+        { "value": "viewport-all", "label": "Visible Across All Screens" }
+      ]
+    },
+    {
+      "type": "select",
+      "id": "specrules",
+      "label": "Chromium Speculation Mode",
+      "default": "prerender",
+      "options": [
+        { "value": "prerender", "label": "Prerender (Instant 0ms Page Navigation)" },
+        { "value": "prefetch", "label": "Prefetch (Fast Document Cache Only)" },
+        { "value": "no", "label": "Disable Speculation Rules (Link Fallback Only)" }
+      ]
+    },
+    {
+      "type": "range",
+      "id": "max_concurrent",
+      "min": 1,
+      "max": 6,
+      "step": 1,
+      "label": "Maximum Concurrent Preloads",
+      "default": 3
+    },
+    {
+      "type": "range",
+      "id": "delay_hover",
+      "min": 0,
+      "max": 500,
+      "step": 25,
+      "unit": "ms",
+      "label": "Explicit Hover Delay",
+      "default": 65
+    },
+    {
+      "type": "header",
+      "content": "🛒 E-Commerce & Checkout Safeguards"
+    },
+    {
+      "type": "checkbox",
+      "id": "cart_safeguards",
+      "label": "Protect Cart & Checkout Routes",
+      "default": true,
+      "info": "Permanently blocks speculation on /cart, /checkout, customer account areas, and Shopify Ajax cart endpoints."
+    },
+    {
+      "type": "checkbox",
+      "id": "priority_queue",
+      "label": "Prioritize User Interactions",
+      "default": true,
+      "info": "Prioritizes customer cursor movements and hovers over passive background preloads."
+    },
+    {
+      "type": "text",
+      "id": "custom_exclusions",
+      "label": "Custom URL Exclusions",
+      "placeholder": "/gift-card, /wholesale-login, /custom-app",
+      "info": "Comma-separated path segments to permanently exclude from preloading."
+    },
+    {
+      "type": "header",
+      "content": "🧠 Predictive Intelligence & Caching"
+    },
+    {
+      "type": "checkbox",
+      "id": "markov_enabled",
+      "label": "Enable Markov AI Predictive Navigation",
+      "default": true,
+      "info": "Learns customer browsing sequences locally to speculate next pages during idle time."
+    },
+    {
+      "type": "select",
+      "id": "markov_persistence",
+      "label": "Markov AI Persistence Backend",
+      "default": "session",
+      "options": [
+        { "value": "session", "label": "Session Storage (Session only)" },
+        { "value": "indexeddb", "label": "IndexedDB (Survives tab close and restarts)" },
+        { "value": "memory", "label": "In-Memory Volatile (Current page only)" }
+      ]
+    },
+    {
+      "type": "checkbox",
+      "id": "subresources",
+      "label": "Pre-warm Critical CSS & Fonts",
+      "default": false,
+      "info": "Extracts linked stylesheets and fonts from prefetched HTML to prevent layout shift."
+    },
+    {
+      "type": "checkbox",
+      "id": "preconnect_cdn",
+      "label": "Preconnect Shopify & Asset CDNs",
+      "default": true,
+      "info": "Pre-resolves DNS and TLS handshakes for external CDNs discovered in page templates."
+    },
+    {
+      "type": "checkbox",
+      "id": "cross_origin_proxy",
+      "label": "Cross-Origin Privacy Proxy",
+      "default": false,
+      "info": "Routes external links through Chrome anonymous proxy (requires: anonymous-client-ip-when-cross-origin)."
+    },
+    {
+      "type": "checkbox",
+      "id": "service_worker",
+      "label": "Service Worker Cache Companion",
+      "default": false,
+      "info": "Enables Flash Page Service Worker companion for streaming Cache Storage API acceleration."
+    },
+    {
+      "type": "header",
+      "content": "🛡️ Network, Battery & Analytics Isolation"
+    },
+    {
+      "type": "checkbox",
+      "id": "adaptive_concurrency",
+      "label": "Adaptive Concurrency",
+      "default": false,
+      "info": "Dynamically scales network concurrency between 1 and 6 based on client Network Information API."
+    },
+    {
+      "type": "checkbox",
+      "id": "isolate_heatmaps",
+      "label": "Isolate Heatmap & Session Replay Tools",
+      "default": true,
+      "info": "Pauses Hotjar, Microsoft Clarity, and FullStory during speculation to prevent phantom sessions."
+    },
+    {
+      "type": "header",
+      "content": "📊 Observability & Telemetry"
+    },
+    {
+      "type": "select",
+      "id": "analytics",
+      "label": "Telemetry Exporter",
+      "default": "none",
+      "options": [
+        { "value": "none", "label": "None" },
+        { "value": "ga4", "label": "Google Analytics 4 (GA4)" },
+        { "value": "datadog", "label": "Datadog RUM" },
+        { "value": "sentry", "label": "Sentry Breadcrumbs" },
+        { "value": "otel", "label": "OpenTelemetry (OTel)" }
+      ]
+    },
+    {
+      "type": "text",
+      "id": "beacon_url",
+      "label": "Custom Beacon Telemetry URL",
+      "placeholder": "https://analytics.example.com/api/v1/beacon"
+    },
+    {
+      "type": "header",
+      "content": "🔧 Developer Diagnostics"
+    },
+    {
+      "type": "checkbox",
+      "id": "hud_enabled",
+      "label": "Enable DevTools HUD Overlay (Ctrl+Shift+F)",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "hud_admin_only",
+      "label": "Restrict HUD to Theme Editor & Store Admins",
+      "default": true,
+      "info": "Hides the HUD from public store visitors even when enabled."
+    },
+    {
+      "type": "checkbox",
+      "id": "debug",
+      "label": "Console Debug Logging",
+      "default": false
+    }
+  ]
+}
+{% endschema %}

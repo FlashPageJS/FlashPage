@@ -1,4 +1,4 @@
-# Flash Page (v1.2.1)
+# Flash Page (v1.3.0)
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 [![Tests](https://img.shields.io/badge/Tests-250%2B%20Passing-brightgreen.svg)](#development-building--testing)
@@ -36,7 +36,7 @@
 - [Smart History-Based Navigation (Markov)](#smart-history-based-navigation-markov)
 - [Server Backpressure & Health Protection (429 / 503)](#server-backpressure--health-protection)
 - [Configuration Reference](#configuration-reference)
-  - [Master Parameters Matrix (All 28 Options)](#master-parameters-matrix-all-28-options)
+  - [Master Parameters Matrix (All 31 Options)](#master-parameters-matrix-all-31-options)
   - [Deep-Dive: Parameter Details & Behaviors](#deep-dive-parameter-details--behaviors)
   - [Per-Link Overrides & Safety Attributes](#per-link-overrides--safety-attributes)
 - [Complete Programmatic API & TypeScript Reference](#complete-programmatic-api--typescript-reference)
@@ -277,7 +277,7 @@ Copy or upload the `integrations/wordpress/flash-page/` folder into your site's 
 Add this single line to your active theme's `functions.php`:
 ```php
 function add_flash_page() {
-    wp_enqueue_script('flash-page', get_template_directory_uri() . '/flashpage.min.js', array(), '1.2.1', true);
+    wp_enqueue_script('flash-page', get_template_directory_uri() . '/flashpage.min.js', array(), '1.3.0', true);
 }
 add_action('wp_enqueue_scripts', 'add_flash_page');
 ```
@@ -371,7 +371,7 @@ To prevent aggressive prefetching from stressing backend servers or triggering I
 
 You can configure Flash Page either via **JavaScript `init(options)`** or declaratively via **HTML `data-*` attributes** on `<body>`.
 
-### Master Parameters Matrix (All 28 Options)
+### Master Parameters Matrix (All 31 Options)
 
 | Parameter (`FlashPageConfig`) | Type / Allowed Values | Default | HTML Dataset Attribute | Description |
 | :--- | :--- | :---: | :--- | :--- |
@@ -392,13 +392,16 @@ You can configure Flash Page either via **JavaScript `init(options)`** or declar
 | `subresources` | `boolean` | `false` | `data-flash-subresources` | Parses prefetched HTML to pre-warm linked critical stylesheets and web fonts. |
 | `preconnectCdn` | `boolean` | `true` | `data-flash-no-preconnect-cdn` *(negated)* | Injects preconnect and dns-prefetch tags for external CDN assets discovered in HTML. |
 | `markov` | `boolean` | `true` | `data-flash-no-markov` *(negated)* | Learns page transitions in `localStorage` to speculate next pages during idle time. |
+| `markovPersistence` | `'session'` \| `'indexeddb'` \| `'memory'` | `'session'` | `data-flash-markov-persistence` | Storage mechanism for learned Markov navigation transitions. |
 | `backpressure` | `boolean` | `true` | `data-flash-no-backpressure` *(negated)* | Pauses prefetching site-wide on HTTP 429/503 responses based on `Retry-After`. |
 | `cartSafeguards` | `boolean` | `true` | `data-flash-no-cart-safeguards` *(negated)* | Automatically blocks prefetching e-commerce cart, checkout, and basket mutation routes. |
+| `crossOriginProxy` | `boolean` | `false` | `data-flash-cross-origin-proxy` | Routes external prefetch requests through Chrome's anonymous privacy proxy. |
+| `serviceWorker` | `boolean` | `false` | `data-flash-service-worker` | Registers companion Service Worker for streaming subresource caching. |
 | `debug` | `boolean` | `false` | `data-flash-debug` | Enables verbose diagnostic logging in browser developer console. |
 | `hud` | `boolean` | `false` | `data-flash-hud` | Forces the DevTools HUD overlay to be open on startup (`Ctrl+Shift+F`). |
 | `nonce` | `string` | `null` | `data-flash-nonce` | Content Security Policy (CSP) nonce attached to generated Speculation Rules tags. |
 | `beaconUrl` | `string` | `null` | `data-flash-beacon-url` | HTTP(S) endpoint URL to stream navigation metrics via `navigator.sendBeacon`. |
-| `analytics` | `'ga4'` \| `'datadog'` \| `'sentry'` \| `(m) => void` | `null` | `data-flash-analytics` | Native telemetry exporter to stream navigation performance to monitoring platforms. |
+| `analytics` | `'ga4'` \| `'datadog'` \| `'sentry'` \| `'otel'` \| `(m) => void` | `null` | `data-flash-analytics` | Native telemetry exporter to stream navigation performance to monitoring platforms. |
 | `isolateHeatmaps` | `boolean` | `true` | `data-flash-no-isolate-heatmaps` *(negated)* | Pauses Hotjar, Clarity, and FullStory during speculation to prevent false-positive tracking. |
 | `filter` | `(url: URL, anchor: HTMLAnchorElement) => boolean` | `null` | *(JS only)* | Custom predicate function to dynamically allow or reject specific links. |
 | `onPreload` | `(url: string, engine: string) => void` | `null` | *(JS only)* | Lifecycle callback fired whenever a URL prefetch/prerender is dispatched. |
@@ -706,7 +709,7 @@ For in-depth testing workflows and security audits, see the [Testing & Auditing 
 npm test
 ```
 
-### Run Master Parameters Matrix Tests (All 28 Parameters)
+### Run Master Parameters Matrix Tests (All 31 Parameters)
 ```bash
 npm run test:matrix
 ```
@@ -744,7 +747,7 @@ npm run test:live
 # Open http://127.0.0.1:8085/live in your browser
 ```
 Features included in the workbench:
-- **Live Parameter Controls (All 28 Parameters)**: Adjust intensity (`65`, `120`, `300`, `mousedown`, `mousedown-only`, `viewport`, `viewport-all`, `predictive`, `intent-cone`), speculation rules engine (`prefetch`, `prerender`, `no`), concurrency caps, and all feature flags on the fly.
+- **Live Parameter Controls (All 31 Parameters)**: Adjust intensity (`65`, `120`, `300`, `mousedown`, `mousedown-only`, `viewport`, `viewport-all`, `predictive`, `intent-cone`), speculation rules engine (`prefetch`, `prerender`, `no`), concurrency caps, and all feature flags on the fly.
 - **17 Live Scenario Destination Pages**: Every link in the matrix connects to a real destination page showing live browser `PerformanceNavigationTiming` metrics (`Transfer Size: 0 bytes`, `Duration: 0-15 ms`) and a single-click return button.
 - **Head DOM Inspector**: Watch dynamic `<script type="speculationrules">` JSON and `<link rel="prefetch">` tags inject and update in real-time.
 - **Real-Time Event Stream**: Live terminal monitoring `flash:ready`, `flash:preload`, `flash:metric`, and backpressure state changes.

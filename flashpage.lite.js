@@ -1,4 +1,4 @@
-/*! Flash Page Lite v1.2.1 | GPL-3.0-or-later */
+/*! Flash Page Lite v1.3.0 | GPL-3.0-or-later */
 
 const DEFAULT_CONFIG = {
     intensity: 65,
@@ -29,6 +29,9 @@ const DEFAULT_CONFIG = {
     cartSafeguards: true,
     priorityQueue: true,
     preconnectCdn: true,
+    crossOriginProxy: false,
+    markovPersistence: 'session', // 'session' | 'indexeddb' | 'memory'
+    serviceWorker: false,
 }
 
 let _config = { ...DEFAULT_CONFIG }
@@ -187,6 +190,22 @@ function parseDatasetConfig(targetDataset) {
     if ('flashNoPreconnectCdn' in d) parsed.preconnectCdn = false
     if ('flashPreconnectCdn' in d) parsed.preconnectCdn = true
 
+    // 21. Cross-Origin Private Prefetch Proxy
+    if ('flashCrossOriginProxy' in d) parsed.crossOriginProxy = true
+    if ('flashNoCrossOriginProxy' in d) parsed.crossOriginProxy = false
+
+    // 22. Markov Model Persistence ('session' | 'indexeddb' | 'memory')
+    if ('flashMarkovPersistence' in d && typeof d.flashMarkovPersistence === 'string') {
+        const p = d.flashMarkovPersistence.toLowerCase()
+        if (['session', 'indexeddb', 'memory'].includes(p)) {
+            parsed.markovPersistence = p
+        }
+    }
+
+    // 23. Service Worker Companion
+    if ('flashServiceWorker' in d) parsed.serviceWorker = true
+    if ('flashNoServiceWorker' in d) parsed.serviceWorker = false
+
     return parsed
 }
 
@@ -260,6 +279,9 @@ function isUrlPreloadable(url, config = getConfig(), anchor = null) {
     if (strippedRaw.startsWith('javascript:') || strippedRaw.startsWith('data:') || strippedRaw.startsWith('vbscript:')) {
         return false
     }
+    if (rawTrimmed.startsWith('\\') || rawTrimmed.startsWith('/\\') || rawTrimmed.startsWith('\\/')) {
+        return false
+    }
     if (url.includes('\0') || url.includes('%00')) {
         return false
     }
@@ -298,8 +320,8 @@ function isUrlPreloadable(url, config = getConfig(), anchor = null) {
         const allowed = config.allowExternalLinks || isMarkedAllow
         if (!allowed) return false
     } else if (!loc && !config.allowExternalLinks && !isMarkedAllow && urlObj.origin) {
-        // In environments without location, default to rejecting absolute external origins
-        if (rawTrimmed.startsWith('http://') || rawTrimmed.startsWith('https://') || rawTrimmed.startsWith('//')) {
+        // In environments without location, default to rejecting absolute external origins and protocol-relative variations (//, /\, \/)
+        if (rawTrimmed.startsWith('http://') || rawTrimmed.startsWith('https://') || /^[/\\]{2,}/.test(rawTrimmed) || /^[/\\][\\/]/.test(rawTrimmed)) {
             return false
         }
     }
@@ -407,7 +429,9 @@ function isPreloadable(anchor) {
         if (anchor.hasAttribute('data-method') ||
                 anchor.hasAttribute('data-turbo-method') ||
                 anchor.hasAttribute('hx-post') ||
-                anchor.hasAttribute('hx-delete')) {
+                anchor.hasAttribute('hx-delete') ||
+                anchor.hasAttribute('hx-put') ||
+                anchor.hasAttribute('hx-patch')) {
             return false
         }
     }
@@ -535,53 +559,94 @@ function setupDocumentSpeculationRules() {
             ? 'conservative'
             : 'moderate'
 
-        const documentRule = {
-            [action]: [
-                {
-                    source: 'document',
-                    where: {
-                        and: [
-                            { href_matches: '/*' },
-                            ...(config.whitelist ? [{ selector_matches: '[data-flash], [data-instant]' }] : []),
-                            {
-                                not: {
-                                    selector_matches: [
-                                        '[data-no-flash]',
-                                        '[data-no-instant]',
-                                        '[download]',
-                                        '[target="_blank"]',
-                                        '[rel~="nofollow"]',
-                                        '[data-method]',
-                                        '[data-turbo-method]',
-                                        '[hx-post]',
-                                        '[hx-delete]',
-                                        '[href*="/logout"]',
-                                        '[href*="/signout"]',
-                                        '[href*="/delete"]',
-                                        '[href*="/destroy"]',
-                                        '[href*="/remove"]',
-                                        '[href*="action=delete"]',
-                                        '[href*="action=logout"]',
-                                        '[href*="do=delete"]',
-                                        '[href*="do=logout"]',
-                                        ...(config.cartSafeguards ? [
-                                            '[href*="/cart"]',
-                                            '[href*="/checkout"]',
-                                            '[href*="/basket"]',
-                                            '[href*="/my-account"]',
-                                            '[href*="add-to-cart="]',
-                                            '[data-cart-action]',
-                                            '[data-add-to-cart]',
-                                            '.add_to_cart_button',
-                                        ] : [])
-                                    ].join(', ')
-                                }
+        const rulesList = [
+            {
+                source: 'document',
+                where: {
+                    and: [
+                        { href_matches: '/*' },
+                        ...(config.whitelist ? [{ selector_matches: '[data-flash], [data-instant]' }] : []),
+                        {
+                            not: {
+                                selector_matches: [
+                                    '[data-no-flash]',
+                                    '[data-no-instant]',
+                                    '[download]',
+                                    '[target="_blank"]',
+                                    '[rel~="nofollow"]',
+                                    '[data-method]',
+                                    '[data-turbo-method]',
+                                    '[hx-post]',
+                                    '[hx-delete]',
+                                    '[hx-put]',
+                                    '[hx-patch]',
+                                    '[href*="/logout"]',
+                                    '[href*="/signout"]',
+                                    '[href*="/delete"]',
+                                    '[href*="/destroy"]',
+                                    '[href*="/remove"]',
+                                    '[href*="action=delete"]',
+                                    '[href*="action=logout"]',
+                                    '[href*="do=delete"]',
+                                    '[href*="do=logout"]',
+                                    ...(config.cartSafeguards ? [
+                                        '[href*="/cart"]',
+                                        '[href*="/checkout"]',
+                                        '[href*="/basket"]',
+                                        '[href*="/my-account"]',
+                                        '[href*="add-to-cart="]',
+                                        '[data-cart-action]',
+                                        '[data-add-to-cart]',
+                                        '.add_to_cart_button',
+                                    ] : [])
+                                ].join(', ')
                             }
-                        ]
-                    },
-                    eagerness,
-                }
-            ]
+                        }
+                    ]
+                },
+                eagerness,
+            }
+        ]
+
+        if (config.allowExternalLinks && config.crossOriginProxy && action === 'prefetch') {
+            rulesList.push({
+                source: 'document',
+                where: {
+                    and: [
+                        { href_matches: 'https://*/*' },
+                        ...(config.whitelist ? [{ selector_matches: '[data-flash], [data-instant]' }] : []),
+                        {
+                            not: {
+                                selector_matches: [
+                                    '[data-no-flash]',
+                                    '[data-no-instant]',
+                                    '[download]',
+                                    '[rel~="nofollow"]',
+                                    '[data-method]',
+                                    '[data-turbo-method]',
+                                    '[hx-post]',
+                                    '[hx-delete]',
+                                    '[hx-put]',
+                                    '[hx-patch]',
+                                    ...(config.cartSafeguards ? [
+                                        '[href*="/cart"]',
+                                        '[href*="/checkout"]',
+                                        '[href*="/basket"]',
+                                        '[href*="add-to-cart="]',
+                                        '.add_to_cart_button',
+                                    ] : [])
+                                ].join(', ')
+                            }
+                        }
+                    ]
+                },
+                requires: ['anonymous-client-ip-when-cross-origin'],
+                eagerness: 'conservative',
+            })
+        }
+
+        const documentRule = {
+            [action]: rulesList
         }
 
         script.textContent = JSON.stringify(documentRule).replace(/<\/script/gi, '<\\/script')
@@ -605,11 +670,29 @@ function preloadUsingSpeculationList(url, type) {
         script.setAttribute('nonce', sanitizedNonce)
     }
     const safeType = type === 'prerender' ? 'prerender' : 'prefetch'
+
+    let isCrossOrigin = false
+    try {
+        const loc = typeof location !== 'undefined' ? location.href : undefined
+        if (loc) {
+            const parsed = new URL(url, loc)
+            if (parsed.origin !== location.origin) {
+                isCrossOrigin = true
+            }
+        }
+    } catch {}
+
+    const ruleObj = {
+        source: 'list',
+        urls: [url]
+    }
+
+    if (isCrossOrigin && config.crossOriginProxy && safeType === 'prefetch') {
+        ruleObj.requires = ['anonymous-client-ip-when-cross-origin']
+    }
+
     script.textContent = JSON.stringify({
-        [safeType]: [{
-            source: 'list',
-            urls: [url]
-        }]
+        [safeType]: [ruleObj]
     }).replace(/<\/script/gi, '<\\/script')
     const target = document.head || document.documentElement
     if (target) {
@@ -619,12 +702,19 @@ function preloadUsingSpeculationList(url, type) {
             const old = _activeRuleNodes.shift()
             if (old && old.parentNode) old.parentNode.removeChild(old)
         }
+    } else {
+        return Promise.resolve()
     }
     return new Promise(resolve => setTimeout(resolve, 400))
 }
 
 function preloadUsingLink(url, priority = 'auto') {
     return new Promise((resolve) => {
+        const target = (typeof document !== 'undefined') ? (document.head || document.documentElement) : null
+        if (!target) {
+            resolve()
+            return
+        }
         const link = document.createElement('link')
         link.rel = 'prefetch'
         link.href = url
@@ -643,14 +733,11 @@ function preloadUsingLink(url, priority = 'auto') {
         link.addEventListener('load', done, { once: true })
         link.addEventListener('error', done, { once: true })
         setTimeout(done, 500)
-        const target = document.head || document.documentElement
-        if (target) {
-            target.appendChild(link)
-            _activeLinkNodes.push(link)
-            if (_activeLinkNodes.length > 25) {
-                const old = _activeLinkNodes.shift()
-                if (old && old.parentNode) old.parentNode.removeChild(old)
-            }
+        target.appendChild(link)
+        _activeLinkNodes.push(link)
+        if (_activeLinkNodes.length > 25) {
+            const old = _activeLinkNodes.shift()
+            if (old && old.parentNode) old.parentNode.removeChild(old)
         }
     })
 }
@@ -675,7 +762,8 @@ async function preloadUsingFetch(url) {
         const config = getConfig()
         // Backpressure handling (429 Too Many Requests or 503 Service Unavailable)
         if (config.backpressure && (res.status === 429 || res.status === 503)) {
-            const retryAfter = parseRetryAfter(res.headers.get('Retry-After'))
+            const rawRetry = res.headers && typeof res.headers.get === 'function' ? res.headers.get('Retry-After') : null
+            const retryAfter = parseRetryAfter(rawRetry)
             setBackpressure(retryAfter)
             logDebug(`Server 429/503 received. Backing off prefetch for ${retryAfter}s`)
         }
@@ -692,17 +780,20 @@ let _prefetchQueue = []
 let _listeners = []
 
 function getEffectiveConcurrency(config = getConfig()) {
-    if (!config.adaptiveConcurrency) return config.maxConcurrent
+    const baseConcurrent = (typeof config.maxConcurrent === 'number' && config.maxConcurrent > 0)
+        ? config.maxConcurrent
+        : 3
+    if (!config.adaptiveConcurrency) return baseConcurrent
     if (typeof navigator !== 'undefined' && navigator.connection) {
         const conn = navigator.connection
         if ((typeof conn.downlink === 'number' && conn.downlink >= 10) || (typeof conn.rtt === 'number' && conn.rtt > 0 && conn.rtt < 50)) {
-            return Math.min(6, Math.max(config.maxConcurrent, config.maxConcurrent * 2))
+            return Math.min(6, Math.max(baseConcurrent, baseConcurrent * 2))
         }
         if ((typeof conn.downlink === 'number' && conn.downlink < 1.5) || (typeof conn.rtt === 'number' && conn.rtt > 250)) {
             return 1
         }
     }
-    return config.maxConcurrent
+    return baseConcurrent
 }
 
 function getPriorityWeight(priority) {
@@ -767,6 +858,11 @@ function enqueuePrefetch(url, priority = 'auto', onSubresources) {
 
 function processQueue() {
     const config = getConfig()
+    if (!isServerHealthy()) {
+        _prefetchQueue = []
+        notifyListeners()
+        return
+    }
     const limit = getEffectiveConcurrency(config)
     while (_inflightCount < limit && _prefetchQueue.length > 0) {
         const { url, priority, onSubresources } = _prefetchQueue.shift()
@@ -958,7 +1054,7 @@ function setupEventListeners(signal, onPreloadRequest, onToggleHUD) {
     }
 
     // 4. Predictive Cursor Trajectory with Intent Cone
-    if (config.predictive || config.intensity === 'predictive') {
+    if (config.predictive || config.intensity === 'predictive' || config.intensity === 'intent-cone') {
         document.addEventListener('pointermove', (e) => onPointerMoveTrajectory(e, onPreloadRequest), { passive: true, signal })
     }
 
@@ -1190,7 +1286,9 @@ function dispatchExporters(metric, config = getConfig()) {
             const loc = typeof location !== 'undefined' ? location.href : undefined
             const parsed = new URL(config.beaconUrl, loc)
             if (['http:', 'https:'].includes(parsed.protocol)) {
-                navigator.sendBeacon(config.beaconUrl, JSON.stringify(metric))
+                if (!(typeof location !== 'undefined' && location.protocol === 'https:' && parsed.protocol === 'http:')) {
+                    navigator.sendBeacon(config.beaconUrl, JSON.stringify(metric))
+                }
             }
         } catch {}
     }
@@ -1220,10 +1318,41 @@ function dispatchExporters(metric, config = getConfig()) {
                 level: 'info'
             })
         } catch {}
+    } else if (config.analytics === 'otel') {
+        try {
+            if (typeof window !== 'undefined') {
+                if (window.opentelemetry && typeof window.opentelemetry.trace?.getTracer === 'function') {
+                    const tracer = window.opentelemetry.trace.getTracer('flash-page')
+                    const span = tracer.startSpan('flash.navigation')
+                    span.setAttribute('flash.url', metric.url)
+                    span.setAttribute('flash.converted', metric.converted)
+                    span.setAttribute('flash.was_prerendered', metric.wasPrerendered)
+                    span.setAttribute('flash.lcp_saved_ms', metric.lcpSavedMs)
+                    span.setAttribute('flash.duration_ms', metric.duration)
+                    span.setAttribute('flash.transfer_size_bytes', metric.transferSize)
+                    span.end()
+                } else if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+                    window.dispatchEvent(new CustomEvent('otel:span', {
+                        detail: {
+                            name: 'flash.navigation',
+                            attributes: {
+                                'flash.url': metric.url,
+                                'flash.converted': metric.converted,
+                                'flash.was_prerendered': metric.wasPrerendered,
+                                'flash.lcp_saved_ms': metric.lcpSavedMs,
+                                'flash.duration_ms': metric.duration,
+                                'flash.transfer_size_bytes': metric.transferSize
+                            }
+                        }
+                    }))
+                }
+            }
+        } catch {}
     }
 }
 
 function recordInitiatedPreload(url) {
+    if (!url || typeof url !== 'string') return
     try {
         const raw = sessionStorage.getItem('flash_preloads')
         let list = []

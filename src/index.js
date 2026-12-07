@@ -1,5 +1,5 @@
 /*!
- * Flash Page v1.2.0
+ * Flash Page v1.3.0
  * Universal Speculation Rules & Smart Prefetch Manager
  * Copyright (C) 2026 Flash Page Contributors
  * Licensed under the GNU General Public License v3.0 (GPL-3.0-or-later)
@@ -29,7 +29,8 @@ import {
 } from './queue.js'
 import { setupEventListeners, resetInputState } from './input.js'
 import { setupViewportAndDynamicObserver, resetViewportObservers } from './viewport.js'
-import { initMarkovModel, recordTransition, predictNextLink } from './markov.js'
+import { initMarkovModel, recordTransition, recordTransition2, predictNextLink } from './markov.js'
+import { registerServiceWorker } from './sw-register.js'
 import { extractSubresources, prewarmSubresources, resetSubresources, extractExternalOrigins, preconnectOrigins } from './subresources.js'
 import { toggleHUD, updateHUD, highlightPreloadedAnchor, resetHUD } from './hud.js'
 import { initTelemetry, recordInitiatedPreload, getMetrics, resetTelemetry } from './telemetry.js'
@@ -55,7 +56,9 @@ export {
     extractExternalOrigins,
     preconnectOrigins,
     recordTransition,
+    recordTransition2,
     predictNextLink,
+    registerServiceWorker,
     toggleHUD,
     getMetrics,
     useFlashPage,
@@ -117,6 +120,9 @@ export function init(customConfig = {}) {
     if (config.hud) {
         toggleHUD(true)
     }
+    if (config.serviceWorker) {
+        registerServiceWorker('/flashpage.sw.js')
+    }
 
     // Global instance
     window.flashPage = {
@@ -127,10 +133,15 @@ export function init(customConfig = {}) {
         status,
         toggleHUD,
         recordTransition,
+        recordTransition2,
         predictNextLink,
+        registerServiceWorker,
+        preconnectOrigins,
         isPreloadable,
         isUrlPreloadable,
         isServerHealthy,
+        isEnvironmentEligible,
+        setBackpressure,
         get config() { return getConfig() },
     }
 
@@ -139,7 +150,7 @@ export function init(customConfig = {}) {
             window.dispatchEvent(new CustomEvent('flash:ready', { detail: { status: status() } }))
         } catch {}
     }
-    logDebug('Flash Page v1.2.0 initialized with engine:', getEngine())
+    logDebug('Flash Page v1.3.0 initialized with engine:', getEngine())
 }
 
 /**

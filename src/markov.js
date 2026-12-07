@@ -3,23 +3,125 @@
 import { getConfig, logDebug } from './config.js'
 import { isPreloadable, getAnchorHref } from './guards.js'
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+let _memStorage = {}
+let _dbPromise = null
+
+export function resetMarkovState() {
+    _memStorage = {}
+    _dbPromise = null
+}
+
+function getIDB() {
+    if (typeof indexedDB === 'undefined') return null
+    if (_dbPromise) return _dbPromise
+    _dbPromise = new Promise((resolve) => {
+        try {
+            const req = indexedDB.open('flash_page_db', 1)
+            req.onupgradeneeded = (e) => {
+                const db = e.target.result
+                if (!db.objectStoreNames.contains('markov_store')) {
+                    db.createObjectStore('markov_store')
+                }
+            }
+            req.onsuccess = (e) => resolve(e.target.result)
+            req.onerror = () => resolve(null)
+        } catch {
+            resolve(null)
+        }
+    })
+    return _dbPromise
+}
+
+async function persistToIDB(key, val) {
+    try {
+        const db = await getIDB()
+        if (!db) return
+        const tx = db.transaction('markov_store', 'readwrite')
+        const store = tx.objectStore('markov_store')
+        store.put(val, key)
+    } catch {}
+}
+
+function sanitizeMatrix(rawObj) {
+    const clean = {}
+    if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) return clean
+    for (const key of Object.keys(rawObj)) {
+        if (FORBIDDEN_KEYS.has(key)) continue
+        const val = rawObj[key]
+        if (val && typeof val === 'object' && !Array.isArray(val)) {
+            const cleanSub = {}
+            for (const subKey of Object.keys(val)) {
+                if (FORBIDDEN_KEYS.has(subKey)) continue
+                const count = val[subKey]
+                if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
+                    cleanSub[subKey] = Math.min(count, 100000)
+                }
+            }
+            clean[key] = cleanSub
+        }
+    }
+    return clean
+}
+
+function getStoredMatrix(storageKey) {
+    const config = getConfig()
+    if (config.markovPersistence === 'memory') {
+        return sanitizeMatrix(_memStorage[storageKey])
+    }
+    if (typeof localStorage !== 'undefined') {
+        try {
+            const raw = localStorage.getItem(storageKey)
+            if (raw) {
+                const parsed = JSON.parse(raw)
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                    return sanitizeMatrix(parsed)
+                }
+            }
+        } catch {}
+    }
+    return sanitizeMatrix(_memStorage[storageKey])
+}
+
+function saveStoredMatrix(storageKey, matrix) {
+    const config = getConfig()
+    _memStorage[storageKey] = matrix
+    if (config.markovPersistence !== 'memory' && typeof localStorage !== 'undefined') {
+        try {
+            localStorage.setItem(storageKey, JSON.stringify(matrix))
+        } catch {}
+    }
+    if (config.markovPersistence === 'indexeddb') {
+        persistToIDB(storageKey, matrix)
+    }
+}
+
 export function initMarkovModel(onPreloadRequest) {
     const config = getConfig()
-    if (!config.markov || typeof window === 'undefined' || typeof localStorage === 'undefined') return
+    if (!config.markov || typeof window === 'undefined') return
 
     try {
-        const prevPath = sessionStorage.getItem('flash_last_path')
+        const prevPath = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('flash_last_path') : null
+        const prev2Path = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('flash_prev2_path') : null
         const currentPath = location.pathname
 
         if (prevPath && prevPath !== currentPath) {
             recordTransition(prevPath, currentPath)
+            if (prev2Path && prev2Path !== prevPath) {
+                recordTransition2(prev2Path, prevPath, currentPath)
+            }
         }
-        sessionStorage.setItem('flash_last_path', currentPath)
+        if (typeof sessionStorage !== 'undefined') {
+            if (prevPath && prevPath !== currentPath) {
+                sessionStorage.setItem('flash_prev2_path', prevPath)
+            }
+            sessionStorage.setItem('flash_last_path', currentPath)
+        }
 
         // Schedule idle prediction
         const requestIdle = window.requestIdleCallback || ((cb) => setTimeout(cb, 200))
         requestIdle(() => {
-            const predictedPath = predictNextLink(currentPath)
+            const predictedPath = predictNextLink(currentPath, prevPath)
             if (predictedPath) {
                 logDebug(`[Markov Model] High probability next destination predicted: ${predictedPath}`)
                 const anchors = document.querySelectorAll('a')
@@ -39,25 +141,13 @@ export function initMarkovModel(onPreloadRequest) {
     } catch {}
 }
 
-const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
-
 export function recordTransition(fromPath, toPath) {
     try {
-        if (typeof localStorage === 'undefined' || !fromPath || !toPath) return
+        if (!fromPath || !toPath) return
         if (typeof fromPath !== 'string' || typeof toPath !== 'string') return
         if (FORBIDDEN_KEYS.has(fromPath) || FORBIDDEN_KEYS.has(toPath)) return
 
-        const raw = localStorage.getItem('flash_markov')
-        let matrix = {}
-        if (raw) {
-            try {
-                const parsed = JSON.parse(raw)
-                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                    matrix = parsed
-                }
-            } catch {}
-        }
-
+        const matrix = getStoredMatrix('flash_markov')
         const entry = (Object.prototype.hasOwnProperty.call(matrix, fromPath) && typeof matrix[fromPath] === 'object' && !Array.isArray(matrix[fromPath]))
             ? matrix[fromPath]
             : {}
@@ -79,20 +169,77 @@ export function recordTransition(fromPath, toPath) {
             delete matrix[keys[0]]
         }
 
-        localStorage.setItem('flash_markov', JSON.stringify(matrix))
+        saveStoredMatrix('flash_markov', matrix)
     } catch {}
 }
 
-export function predictNextLink(fromPath) {
+export function recordTransition2(fromPath1, fromPath2, toPath) {
     try {
-        if (typeof localStorage === 'undefined' || !fromPath || typeof fromPath !== 'string') return null
+        if (!fromPath1 || !fromPath2 || !toPath) return
+        if (typeof fromPath1 !== 'string' || typeof fromPath2 !== 'string' || typeof toPath !== 'string') return
+        if (FORBIDDEN_KEYS.has(fromPath1) || FORBIDDEN_KEYS.has(fromPath2) || FORBIDDEN_KEYS.has(toPath)) return
+
+        const seqKey = `${fromPath1} > ${fromPath2}`
+        if (FORBIDDEN_KEYS.has(seqKey)) return
+
+        const matrix = getStoredMatrix('flash_markov_2nd')
+        const entry = (Object.prototype.hasOwnProperty.call(matrix, seqKey) && typeof matrix[seqKey] === 'object' && !Array.isArray(matrix[seqKey]))
+            ? matrix[seqKey]
+            : {}
+        delete matrix[seqKey]
+        entry[toPath] = (typeof entry[toPath] === 'number' ? entry[toPath] : 0) + 1
+
+        const dests = Object.keys(entry).filter(d => !FORBIDDEN_KEYS.has(d))
+        if (dests.length > 5) {
+            const weakest = dests
+                .filter(d => d !== toPath)
+                .sort((a, b) => entry[a] - entry[b])[0]
+            if (weakest) delete entry[weakest]
+        }
+        matrix[seqKey] = entry
+
+        const keys = Object.keys(matrix).filter(k => !FORBIDDEN_KEYS.has(k))
+        if (keys.length > 50) {
+            delete matrix[keys[0]]
+        }
+
+        saveStoredMatrix('flash_markov_2nd', matrix)
+    } catch {}
+}
+
+export function predictNextLink(fromPath, prevPath = null) {
+    try {
+        if (!fromPath || typeof fromPath !== 'string') return null
         if (FORBIDDEN_KEYS.has(fromPath)) return null
 
-        const raw = localStorage.getItem('flash_markov')
-        if (!raw) return null
+        // 1. Try 2nd-order Markov prediction if priorPath is available
+        const priorPath = prevPath || (typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('flash_prev2_path') : null)
+        if (priorPath && typeof priorPath === 'string' && !FORBIDDEN_KEYS.has(priorPath)) {
+            const seqKey = `${priorPath} > ${fromPath}`
+            const matrix2 = getStoredMatrix('flash_markov_2nd')
+            if (Object.prototype.hasOwnProperty.call(matrix2, seqKey)) {
+                const dests2 = matrix2[seqKey]
+                if (dests2 && typeof dests2 === 'object' && !Array.isArray(dests2)) {
+                    let total2 = 0
+                    let bestDest2 = null
+                    let maxCount2 = 0
+                    for (const [dest, count] of Object.entries(dests2)) {
+                        if (FORBIDDEN_KEYS.has(dest) || typeof count !== 'number') continue
+                        total2 += count
+                        if (count > maxCount2) {
+                            maxCount2 = count
+                            bestDest2 = dest
+                        }
+                    }
+                    if (total2 >= 2 && (maxCount2 / total2) >= 0.60) {
+                        return bestDest2
+                    }
+                }
+            }
+        }
 
-        const matrix = JSON.parse(raw)
-        if (!matrix || typeof matrix !== 'object' || Array.isArray(matrix)) return null
+        // 2. Fall back to 1st-order Markov prediction
+        const matrix = getStoredMatrix('flash_markov')
         if (!Object.prototype.hasOwnProperty.call(matrix, fromPath)) return null
 
         const destinations = matrix[fromPath]
@@ -120,4 +267,3 @@ export function predictNextLink(fromPath) {
         return null
     }
 }
-

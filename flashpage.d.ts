@@ -1,4 +1,4 @@
-/*! Flash Page v1.2.1 - TypeScript Definitions | GPL-3.0-or-later */
+/*! Flash Page v1.3.0 - TypeScript Definitions | GPL-3.0-or-later */
 
 export interface FlashPageConfig {
     /**
@@ -69,8 +69,8 @@ export interface FlashPageConfig {
     /** HTTP(S) endpoint URL to stream navigation metrics via navigator.sendBeacon */
     beaconUrl?: string | null;
 
-    /** Native telemetry exporter: 'ga4' | 'datadog' | 'sentry' or custom callback function */
-    analytics?: 'ga4' | 'datadog' | 'sentry' | ((metric: FlashPageMetric) => void) | null;
+    /** Native telemetry exporter: 'ga4' | 'datadog' | 'sentry' | 'otel' or custom callback function */
+    analytics?: 'ga4' | 'datadog' | 'sentry' | 'otel' | ((metric: FlashPageMetric) => void) | null;
 
     /** Automatically pause Hotjar, Clarity, and FullStory during speculation to prevent false-positive tracking (default: true) */
     isolateHeatmaps?: boolean;
@@ -83,6 +83,15 @@ export interface FlashPageConfig {
 
     /** Injects preconnect and dns-prefetch tags for external CDN assets discovered in prefetched HTML (default: true) */
     preconnectCdn?: boolean;
+
+    /** Whether to route cross-origin prefetch requests through Chrome's anonymous privacy proxy (requires: anonymous-client-ip-when-cross-origin) (default: false) */
+    crossOriginProxy?: boolean;
+
+    /** Storage persistence mechanism for the learned Markov navigation model ('session' | 'indexeddb' | 'memory') (default: 'session') */
+    markovPersistence?: 'session' | 'indexeddb' | 'memory';
+
+    /** Automatically register Flash Page Service Worker companion for streaming cache acceleration (default: false) */
+    serviceWorker?: boolean;
 
     /** Custom filter predicate to allow or deny preloading a specific anchor */
     filter?: (url: URL, element: HTMLAnchorElement) => boolean;
@@ -218,14 +227,24 @@ export function extractExternalOrigins(htmlText: string): string[];
 export function preconnectOrigins(origins: string[]): void;
 
 /**
- * Records a navigation transition in the client-side Markov model
+ * Records a 1st-order navigation transition in the client-side Markov model
  */
 export function recordTransition(fromPath: string, toPath: string): void;
 
 /**
+ * Records a 2nd-order sequential navigation transition in the client-side Markov model
+ */
+export function recordTransition2(fromPath1: string, fromPath2: string, toPath: string): void;
+
+/**
+ * Registers the Flash Page Service Worker companion for streaming cache acceleration
+ */
+export function registerServiceWorker(swPath?: string, options?: RegistrationOptions): Promise<ServiceWorkerRegistration | null>;
+
+/**
  * Predicts the most probable next link destination from the Markov model
  */
-export function predictNextLink(fromPath: string): string | null;
+export function predictNextLink(fromPath: string, prevPath?: string | null): string | null;
 
 export interface FlashPageHookReturn {
     preload: typeof preload;
@@ -237,6 +256,9 @@ export interface FlashPageHookReturn {
     isPreloadable: typeof isPreloadable;
     isUrlPreloadable: typeof isUrlPreloadable;
     predictNextLink: typeof predictNextLink;
+    recordTransition: typeof recordTransition;
+    recordTransition2: typeof recordTransition2;
+    registerServiceWorker: typeof registerServiceWorker;
     preconnectOrigins: typeof preconnectOrigins;
     isServerHealthy: typeof isServerHealthy;
     isEnvironmentEligible: typeof isEnvironmentEligible;
@@ -295,10 +317,15 @@ declare global {
             status: typeof status;
             toggleHUD: typeof toggleHUD;
             recordTransition: typeof recordTransition;
+            recordTransition2: typeof recordTransition2;
             predictNextLink: typeof predictNextLink;
+            registerServiceWorker: typeof registerServiceWorker;
+            preconnectOrigins: typeof preconnectOrigins;
             isPreloadable: typeof isPreloadable;
             isUrlPreloadable: typeof isUrlPreloadable;
             isServerHealthy: typeof isServerHealthy;
+            isEnvironmentEligible: typeof isEnvironmentEligible;
+            setBackpressure: typeof setBackpressure;
             config: FlashPageConfig;
         };
     }

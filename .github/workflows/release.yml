@@ -43,6 +43,8 @@ jobs:
             flashpage.min.js
             flashpage.lite.js
             flashpage.lite.min.js
+            flashpage.sw.js
+            flashpage.sw.min.js
             flashpage.d.ts
             flashpage.lite.d.ts
             dist/flash-page.zip

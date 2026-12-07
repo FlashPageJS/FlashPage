@@ -1,0 +1,27 @@
+{% comment %}
+  Flash Page - Theme Developer Liquid Helper Snippet
+  Usage:
+    {% render 'flash-page-helper', target: 'product-card', is_priority: true %}
+    {% render 'flash-page-helper', target: 'cart-exempt' %}
+{% endcomment %}
+
+{%- case target -%}
+  {%- when 'product-card' -%}
+    {%- if is_priority -%}
+      data-flash-priority="high" data-flash-specrules="prerender"
+    {%- else -%}
+      data-flash
+    {%- endif -%}
+
+  {%- when 'cart-exempt' -%}
+    data-no-flash data-no-instant
+
+  {%- when 'quick-buy' -%}
+    data-no-flash
+
+  {%- when 'external-whitelisted' -%}
+    data-flash data-flash-cross-origin-proxy
+
+  {%- else -%}
+    data-flash
+{%- endcase -%}
