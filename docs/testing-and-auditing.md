@@ -18,17 +18,18 @@ npm test
 | Suite Script | Command | Purpose & Coverage |
 | :--- | :--- | :--- |
 | [`test/comprehensiveTests.js`](../test/comprehensiveTests.js) | `node test/comprehensiveTests.js` | 50+ unit tests covering element inspection, download guards, rel guards, dataset flags, and URL normalization. |
-| [`test/masterParametersTests.js`](../test/masterParametersTests.js) | `npm run test:matrix` | Exhaustive matrix test suite verifying each of the **31 Master Parameters** individually. |
-| [`test/unitTests.js`](../test/unitTests.js) | `npm run test:unit` | Fast unit tests verifying queue weights, adaptive network concurrency, and telemetry exporters (GA4, Datadog, Sentry, OTel, Beacon). |
+| [`test/masterParametersTests.js`](../test/masterParametersTests.js) | `npm run test:matrix` | Exhaustive matrix test suite verifying each of the **33 Master Parameters** individually. |
+| [`test/unitTests.js`](../test/unitTests.js) | `npm run test:unit` | Fast unit tests verifying queue weights, adaptive network concurrency, Markov seeding, `modulepreload` extraction, and telemetry exporters (GA4, Datadog, Sentry, OTel, Beacon). |
 | [`test/bundleTests.js`](../test/bundleTests.js) | `npm run test:bundles` | Verifies export parity and ESM compatibility across all 4 production bundles (Full/Lite, Standard/Minified). |
-| [`test/securityTests.js`](../test/securityTests.js) | `npm run test:security` | 25-part security audit covering protocol injection, CSP nonces, server backpressure, prototype pollution, WHATWG backslash evasion, and Service Worker protection. |
-| [`test/worstConditionAudit.js`](../test/worstConditionAudit.js) | `npm run test:worst` | 127-assertion worst-case stress audit testing payload injection, e-commerce cart shielding, DoS guards, rapid lifecycle cycles, and AI memory bounds (**127 passed, 0 failed**). |
+| [`test/securityTests.js`](../test/securityTests.js) | `npm run test:security` | 28-part security audit covering protocol injection, CSP nonces, server backpressure, prototype pollution, WHATWG backslash evasion, Service Worker protection, `markovSeeds` bounds, auth/login/logout/OAuth guards, userinfo `@` phishing, and offline mode. |
+| [`test/worstConditionAudit.js`](../test/worstConditionAudit.js) | `npm run test:worst` | 131-assertion worst-case stress audit testing payload injection, e-commerce cart shielding, DoS guards, rapid lifecycle cycles, and AI memory bounds (**131 passed, 0 failed**). |
+| [`test/addonRuntimeTests.js`](../test/addonRuntimeTests.js) | `node test/addonRuntimeTests.js` | Deep runtime verification for Vercel/Next.js Edge Middleware, Cloudflare Worker HTMLRewriter injection, and Shopify OS 2.0 App Embed inline filters. |
 
 ---
 
 ## 2. Running Individual Test Suites
 
-### Master Parameters Matrix Tests (All 31 Parameters)
+### Master Parameters Matrix Tests (All 33 Parameters)
 Validates that every single configuration option functions accurately across both programmatic (`init()`) and HTML dataset (`data-flash-*`) inputs:
 ```bash
 npm run test:matrix
@@ -46,7 +47,7 @@ Verifies that `flashpage.js`, `flashpage.min.js`, `flashpage.lite.js`, and `flas
 npm run test:bundles
 ```
 
-### Security & Exploit Hardening Audit (25 Sections)
+### Security & Exploit Hardening Audit (28 Sections)
 Simulates malicious user inputs, cross-origin attack vectors, and evasion patterns:
 ```bash
 npm run test:security
@@ -77,13 +78,16 @@ Covers:
 23. Service Worker sensitive endpoint cache protection.
 24. Adaptive concurrency queue burst bounds.
 25. Mixed-content beacon downgrade prevention.
+26. Server-seeded Markov prototype pollution, oversized seed eviction immunity, and `modulepreload` URI scheme isolation.
+27. Security invariants under permissive parameter combinations (`allowExternalLinks`, `allowQueryString`, `whitelist`, `cartSafeguards`).
+28. Auth/login/logout/OAuth/SSO route protection, userinfo `@` phishing URLs, tab/CRLF scheme obfuscation, DOM clobbering, and offline/online resilience.
 
 ### Worst-Case Condition & Vulnerability Stress Audit
-Runs 127 exhaustive assertions testing the system under extreme stress conditions:
+Runs 131 exhaustive assertions testing the system under extreme stress conditions:
 ```bash
 npm run test:worst
 ```
-Result: **127 PASSED, 0 FAILED**.
+Result: **131 PASSED, 0 FAILED**.
 
 ---
 
@@ -103,7 +107,7 @@ http://127.0.0.1:8085/live
 ```
 
 ### Workbench Capabilities:
-* **All 31 Master Parameters Control Panel:** Toggle every setting in real-time, including trigger intensity (`65`, `120`, `300`, `mousedown`, `viewport`, `intent-cone`), Speculation Rules modes (`prefetch`, `prerender`, `no`), concurrency limits, cross-origin proxy, and service worker.
+* **All 33 Master Parameters Control Panel:** Toggle every setting in real-time, including trigger intensity (`65`, `120`, `300`, `mousedown`, `viewport`, `intent-cone`), Speculation Rules modes (`prefetch`, `prerender`, `no`), concurrency limits, cross-origin proxy, service worker, `modulepreload`, and `markovSeeds`.
 * **17 Live Scenario Destination Pages:** Click real destination links to inspect live `PerformanceNavigationTiming` metrics (`Transfer Size: 0 bytes`, `Duration: 0-15 ms`) and single-click back buttons.
 * **Live DOM Speculation Inspector:** Watch native `<script type="speculationrules">` JSON and `<link rel="prefetch">` tags inject and update dynamically in `document.head`.
 * **Real-Time Event Stream Terminal:** Monitors live `flash:ready`, `flash:preload`, `flash:metric`, and server backpressure events with copy and clear tools.
@@ -123,7 +127,7 @@ To programmatically test the live HTTP server and verify that endpoints, assets,
 node test/liveServerHttpAudit.js
 ```
 
-This executes 40 automated HTTP checks against the server, validating:
+This executes 46 automated HTTP checks against the server, validating:
 * HTTP 200 responses and correct `Content-Type` headers.
 * Proper HTML escaping for dynamic URLs to prevent XSS.
 * HTTP 429 responses with `Retry-After` headers.

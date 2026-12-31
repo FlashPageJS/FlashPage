@@ -4,7 +4,7 @@ Tags: prefetch, prerender, speculation rules, performance, speed, woocommerce
 Requires at least: 5.8
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.4.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -58,6 +58,16 @@ Google Chrome, Microsoft Edge, and Opera (version 121+) natively support Specula
 5. In-browser real-time DevTools HUD overlay.
 
 == Changelog ==
+
+= 1.4.0 =
+* Upgraded core engine to Flash Page v1.4.0.
+* Added Server-Seeded Markov Priors (markovSeeds JSON) for instant cold-start predictions.
+* Added ES Module Warming (modulepreload) for rel="modulepreload" and type="module" scripts.
+* Added Service Worker Companion (/flashpage.sw.js served with Service-Worker-Allowed: / root scope).
+* Added Cross-Origin Private Prefetch Proxy, Markov Persistence selector (session, indexeddb, memory), and OpenTelemetry (otel) exporter.
+
+= 1.3.0 =
+* Synchronized asset bundles with Flash Page v1.3.0 and added OpenTelemetry support.
 
 = 1.2.1 =
 * Maintenance update: Synchronized asset bundles and definitions with v1.2.1 release.

@@ -18,6 +18,17 @@ export function resetSubresources() {
     }
 }
 
+function isSafeAssetUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return false
+    const trimmed = rawUrl.trim()
+    if (!trimmed || trimmed.startsWith('\\') || trimmed.startsWith('/\\') || trimmed.startsWith('\\/')) return false
+    const stripped = trimmed.toLowerCase().replace(/[\x00-\x20\s]/g, '')
+    if (stripped.startsWith('javascript:') || stripped.startsWith('data:') || stripped.startsWith('vbscript:') || stripped.startsWith('file:')) {
+        return false
+    }
+    return true
+}
+
 export function extractSubresources(htmlText) {
     if (!htmlText || typeof htmlText !== 'string') return []
     const headChunk = htmlText.length > 262144 ? htmlText.slice(0, 262144) : htmlText
@@ -33,7 +44,7 @@ export function extractSubresources(htmlText) {
         if (isStylesheet || isFont) {
             const hrefMatch = attrs.match(/\bhref\s*=\s*(?:["']([^"']+)["']|([^\s>]+))/i)
             const hrefVal = hrefMatch ? (hrefMatch[1] || hrefMatch[2]) : null
-            if (hrefVal) {
+            if (hrefVal && isSafeAssetUrl(hrefVal)) {
                 subresources.push(hrefVal)
             }
         }
@@ -42,9 +53,11 @@ export function extractSubresources(htmlText) {
     return subresources.slice(0, 4)
 }
 
-export function extractExternalOrigins(htmlText) {
+export function extractExternalOrigins(htmlText, includeModules = false) {
     if (!htmlText || typeof htmlText !== 'string') return []
-    const assets = extractSubresources(htmlText)
+    const assets = includeModules
+        ? [...extractSubresources(htmlText), ...extractModulePreloads(htmlText)]
+        : extractSubresources(htmlText)
     const origins = new Set()
     const loc = typeof location !== 'undefined' ? location : null
 
@@ -99,20 +112,79 @@ export function preconnectOrigins(origins) {
     }
 }
 
-export function prewarmSubresources(htmlText, config = getConfig()) {
-    const assets = extractSubresources(htmlText)
-    const loc = typeof location !== 'undefined' ? location : null
-    assets.forEach((assetUrl) => {
-        try {
-            const parsed = new URL(assetUrl, loc ? loc.href : undefined)
-            if (['http:', 'https:'].includes(parsed.protocol) && typeof fetch === 'function') {
-                fetch(assetUrl, { priority: 'low', mode: 'no-cors' }).catch(() => {})
+export function extractModulePreloads(htmlText) {
+    if (!htmlText || typeof htmlText !== 'string') return []
+    const headChunk = htmlText.length > 262144 ? htmlText.slice(0, 262144) : htmlText
+    const modules = []
+    const seen = new Set()
+
+    const linkMatches = headChunk.matchAll(/<link\b([^>]+)>/gi)
+    for (const m of linkMatches) {
+        const attrs = m[1]
+        if (/\brel\s*=\s*(?:["']modulepreload["']|modulepreload\b)/i.test(attrs)) {
+            const hrefMatch = attrs.match(/\bhref\s*=\s*(?:["']([^"']+)["']|([^\s>]+))/i)
+            const hrefVal = hrefMatch ? (hrefMatch[1] || hrefMatch[2]) : null
+            if (hrefVal && isSafeAssetUrl(hrefVal) && !seen.has(hrefVal) && !/flashpage(\.lite)?(\.min)?\.js/i.test(hrefVal)) {
+                seen.add(hrefVal)
+                modules.push(hrefVal)
             }
-        } catch {}
-    })
+        }
+    }
+
+    const scriptMatches = headChunk.matchAll(/<script\b([^>]+)>/gi)
+    for (const m of scriptMatches) {
+        const attrs = m[1]
+        if (/\btype\s*=\s*(?:["']module["']|module\b)/i.test(attrs)) {
+            const srcMatch = attrs.match(/\bsrc\s*=\s*(?:["']([^"']+)["']|([^\s>]+))/i)
+            const srcVal = srcMatch ? (srcMatch[1] || srcMatch[2]) : null
+            if (srcVal && isSafeAssetUrl(srcVal) && !seen.has(srcVal) && !/flashpage(\.lite)?(\.min)?\.js/i.test(srcVal)) {
+                seen.add(srcVal)
+                modules.push(srcVal)
+            }
+        }
+    }
+
+    return modules.slice(0, 4)
+}
+
+export function prewarmSubresources(htmlText, config = getConfig()) {
+    const loc = typeof location !== 'undefined' ? location : null
+
+    if (config.subresources) {
+        const assets = extractSubresources(htmlText)
+        assets.forEach((assetUrl) => {
+            try {
+                const parsed = new URL(assetUrl, loc ? loc.href : undefined)
+                if (['http:', 'https:'].includes(parsed.protocol) && typeof fetch === 'function') {
+                    if (!(loc && loc.protocol === 'https:' && parsed.protocol === 'http:')) {
+                        fetch(parsed.href, { priority: 'low', mode: 'no-cors' }).catch(() => {})
+                    }
+                }
+            } catch {}
+        })
+    }
+
+    if (config.modulepreload) {
+        const modules = extractModulePreloads(htmlText)
+        modules.forEach((modUrl) => {
+            try {
+                const parsed = new URL(modUrl, loc ? loc.href : undefined)
+                if (['http:', 'https:'].includes(parsed.protocol) && typeof fetch === 'function') {
+                    if (!(loc && loc.protocol === 'https:' && parsed.protocol === 'http:')) {
+                        const isSameOrigin = loc && parsed.origin === loc.origin
+                        fetch(parsed.href, {
+                            priority: 'low',
+                            mode: isSameOrigin ? 'cors' : 'no-cors',
+                            credentials: isSameOrigin ? 'same-origin' : 'omit'
+                        }).catch(() => {})
+                    }
+                }
+            } catch {}
+        })
+    }
 
     if (config.preconnectCdn) {
-        const origins = extractExternalOrigins(htmlText)
+        const origins = extractExternalOrigins(htmlText, Boolean(config.modulepreload))
         if (origins.length > 0) {
             preconnectOrigins(origins)
         }

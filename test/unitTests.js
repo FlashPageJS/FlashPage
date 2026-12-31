@@ -2,14 +2,15 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import { isPreloadable, status, getMetrics, setConfig, resetConfig } from '../flashpage.js'
 import { parseRetryAfter } from '../src/engines.js'
-import { recordTransition, recordTransition2, predictNextLink, resetMarkovState } from '../src/markov.js'
-import { parseDatasetConfig } from '../src/config.js'
+import { recordTransition, recordTransition2, predictNextLink, seedMarkovModel, resetMarkovState } from '../src/markov.js'
+import { parseDatasetConfig, setConfig as setSrcConfig, resetConfig as resetSrcConfig } from '../src/config.js'
 import { findAnchorFromEvent } from '../src/input.js'
 import { collectAnchors } from '../src/viewport.js'
 import { getEffectiveConcurrency, getPriorityWeight, enqueuePrefetch, resetQueue, getQueueStatus } from '../src/queue.js'
 import { dispatchExporters } from '../src/telemetry.js'
 import { isolateHeatmaps } from '../src/guards.js'
-import { extractExternalOrigins, preconnectOrigins, resetSubresources } from '../src/subresources.js'
+import { extractExternalOrigins, extractModulePreloads, preconnectOrigins, prewarmSubresources, resetSubresources } from '../src/subresources.js'
+import { setupEventListeners, resetInputState } from '../src/input.js'
 import { useFlashPage, useFlash, flashAction, setupAstroTransitions, createFlashLink } from '../src/framework-utils.js'
 
 const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -344,14 +345,46 @@ dispatchExporters(sampleMetric, { analytics: 'otel' })
 assert.equal(otelEventDispatched.type, 'otel:span', 'OTel fallback should dispatch otel:span CustomEvent')
 assert.equal(otelEventDispatched.detail.attributes['flash.was_prerendered'], true)
 
-// 6. Predictive Intelligence 2.0 (2nd-order Markov + memory persistence)
+// 6. Predictive Intelligence 2.0 (2nd-order Markov + memory persistence + seedMarkovModel)
 resetMarkovState()
+delete mockStorage['flash_markov']
+delete mockStorage['flash_markov_2nd']
 setConfig({ markovPersistence: 'memory' })
+recordTransition('/existing-route', '/user-chosen')
+recordTransition('/existing-route', '/user-chosen')
+recordTransition('/existing-route', '/user-chosen')
+seedMarkovModel({
+    '/existing-route': { '/server-seed': 50 },
+    '/cold-route': { '/welcome': 20 },
+    '/cold-route > /welcome': { '/get-started': 12 }
+})
+assert.equal(predictNextLink('/existing-route'), '/user-chosen', 'Local user history must not be overwritten by server seeds')
+assert.equal(predictNextLink('/cold-route'), '/welcome', 'Cold-start route should use seeded prior')
+assert.equal(predictNextLink('/welcome', '/cold-route'), '/get-started', 'Cold-start 2nd-order sequence should use seeded prior')
 recordTransition2('/home', '/pricing', '/signup')
 recordTransition2('/home', '/pricing', '/signup')
 assert.equal(predictNextLink('/pricing', '/home'), '/signup', 'Should predict 2nd-order sequence in memory mode')
 resetConfig()
 resetMarkovState()
+
+// Test: extractModulePreloads (ES module discovery, self-exclusion, and 4-entry cap)
+const htmlWithModules = `
+<!doctype html>
+<html>
+<head>
+    <link rel="modulepreload" href="/assets/app.js">
+    <link rel="modulepreload" href="/assets/vendor.js">
+    <script type="module" src="/assets/flashpage.min.js"></script>
+    <script type="module" src="/assets/hydration.js"></script>
+    <script type="module" src="/assets/analytics.js"></script>
+    <script type="module" src="/assets/extra-5th.js"></script>
+</head>
+</html>`
+const extractedMods = extractModulePreloads(htmlWithModules)
+assert.equal(extractedMods.length, 4, 'extractModulePreloads should cap at 4 modules')
+assert.ok(!extractedMods.some(m => m.includes('flashpage')), 'extractModulePreloads must exclude Flash Page self-scripts')
+assert.ok(extractedMods.includes('/assets/app.js'), 'Should extract rel="modulepreload" links')
+assert.ok(extractedMods.includes('/assets/hydration.js'), 'Should extract script type="module" tags')
 
 // 7. Beacon API
 let beaconDispatched = null
@@ -531,5 +564,97 @@ const astroCleanup = setupAstroTransitions()
 assert.ok(typeof astroListeners['astro:page-load'] === 'function')
 astroCleanup()
 assert.equal(astroListeners['astro:page-load'], undefined)
+
+// Test: v1.3.0 & v1.4.0 Dataset Attributes Parsing Combination
+const fullDataset = parseDatasetConfig({
+    flashCrossOriginProxy: '',
+    flashMarkovPersistence: 'indexeddb',
+    flashServiceWorker: '',
+    flashModulepreload: '',
+    flashAnalytics: 'otel',
+    flashMarkovSeeds: '{"/a":{"/b":5}}'
+})
+assert.equal(fullDataset.crossOriginProxy, true, 'Dataset should parse flashCrossOriginProxy')
+assert.equal(fullDataset.markovPersistence, 'indexeddb', 'Dataset should parse flashMarkovPersistence')
+assert.equal(fullDataset.serviceWorker, true, 'Dataset should parse flashServiceWorker')
+assert.equal(fullDataset.modulepreload, true, 'Dataset should parse flashModulepreload')
+assert.equal(fullDataset.analytics, 'otel', 'Dataset should parse flashAnalytics=otel')
+assert.deepEqual(fullDataset.markovSeeds, { '/a': { '/b': 5 } }, 'Dataset should parse inline JSON flashMarkovSeeds')
+
+// Test: intensity: 'intent-cone' attaches pointermove listener
+const attachedDocEvents = []
+globalThis.document.addEventListener = (ev) => { attachedDocEvents.push(ev) }
+globalThis.document.removeEventListener = () => {}
+setSrcConfig({ intensity: 'intent-cone', predictive: false })
+setupEventListeners(new AbortController().signal, () => {}, null)
+assert.ok(attachedDocEvents.includes('pointermove'), 'intensity="intent-cone" must attach pointermove trajectory listener')
+resetInputState()
+resetSrcConfig()
+
+// Test: prewarmSubresources parameter combinations (subresources vs modulepreload vs preconnectCdn)
+const fetchedAssets = []
+const origFetch = globalThis.fetch
+globalThis.fetch = async (url) => { fetchedAssets.push(url); return { ok: true } }
+const comboHtml = `
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="modulepreload" href="/app.js">
+  <link rel="stylesheet" href="https://cdn.example.com/lib.css">
+`
+try {
+    resetSubresources()
+    fetchedAssets.length = 0
+    prewarmSubresources(comboHtml, { subresources: true, modulepreload: false, preconnectCdn: false })
+    assert.ok(fetchedAssets.includes('https://example.com/theme.css'), 'subresources=true must warm CSS')
+    assert.ok(!fetchedAssets.includes('https://example.com/app.js'), 'modulepreload=false must not warm ES modules')
+
+    resetSubresources()
+    fetchedAssets.length = 0
+    prewarmSubresources(comboHtml, { subresources: false, modulepreload: true, preconnectCdn: false })
+    assert.ok(!fetchedAssets.includes('https://example.com/theme.css'), 'subresources=false must not warm CSS')
+    assert.ok(fetchedAssets.includes('https://example.com/app.js'), 'modulepreload=true must warm ES modules')
+
+    resetSubresources()
+    fetchedAssets.length = 0
+    prewarmSubresources(comboHtml, { subresources: true, modulepreload: true, preconnectCdn: true })
+    assert.ok(fetchedAssets.includes('https://example.com/theme.css') && fetchedAssets.includes('https://example.com/app.js'), 'Combined mode must warm both CSS and ES modules')
+} finally {
+    globalThis.fetch = origFetch
+    resetSubresources()
+}
+
+// Test: Relative vs Absolute URL deduplication in Queue
+resetQueue()
+setSrcConfig({ priorityQueue: true })
+enqueuePrefetch('/dedup-page', 'auto')
+assert.equal(getQueueStatus().preloadedCount, 1, 'Relative URL should normalize and record 1 preloaded URL')
+enqueuePrefetch('https://example.com/dedup-page', 'high')
+assert.equal(getQueueStatus().preloadedCount, 1, 'Equivalent absolute URL must deduplicate with relative URL')
+resetQueue()
+resetSrcConfig()
+
+// Test: Throwing onPreload callback does not break event dispatch
+let preloadEventFired = false
+globalThis.window.dispatchEvent = (ev) => {
+    if (ev && ev.type === 'flash:preload') preloadEventFired = true
+    return true
+}
+resetQueue()
+setSrcConfig({ onPreload: () => { throw new Error('User callback crash') } })
+enqueuePrefetch('https://example.com/safe-after-crash', 'high')
+await new Promise(r => setTimeout(r, 20))
+assert.equal(preloadEventFired, true, 'flash:preload CustomEvent must still dispatch even if onPreload throws')
+resetQueue()
+resetSrcConfig()
+
+// Test: extractSubresources scheme isolation & extractExternalOrigins with modulepreload CDNs
+const mixedAssetsHtml = `
+  <link rel="stylesheet" href="javascript:alert(1)">
+  <link rel="stylesheet" href="https://cdn-css.example.com/app.css">
+  <link rel="modulepreload" href="https://cdn-esm.example.com/entry.js">
+`
+const safeCssOnly = extractExternalOrigins(mixedAssetsHtml, false)
+assert.deepEqual(safeCssOnly, ['https://cdn-css.example.com'], 'extractExternalOrigins(html, false) should only return CSS/font CDN origins')
+const safeWithMods = extractExternalOrigins(mixedAssetsHtml, true)
+assert.deepEqual(safeWithMods, ['https://cdn-css.example.com', 'https://cdn-esm.example.com'], 'extractExternalOrigins(html, true) should include modulepreload CDN origins')
 
 console.log(`✅ All Flash Page v${pkg.version} Unit Tests Passed!`)

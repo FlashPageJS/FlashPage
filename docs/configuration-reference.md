@@ -1,6 +1,6 @@
-# Configuration Reference (All 31 Master Parameters)
+# Configuration Reference (All 33 Master Parameters)
 
-Flash Page offers **31 fine-grained configuration parameters** that govern prefetch timing, browser speculation engines, concurrency, e-commerce cart shields, device awareness, and analytics.
+Flash Page offers **33 fine-grained configuration parameters** that govern prefetch timing, browser speculation engines, concurrency, e-commerce cart shields, device awareness, and analytics.
 
 ---
 
@@ -39,6 +39,8 @@ Flash Page offers **31 fine-grained configuration parameters** that govern prefe
 | **29** | `crossOriginProxy` | `boolean` | `false` | `data-flash-cross-origin-proxy` | Routes external prefetch requests through Chrome's anonymous privacy proxy. |
 | **30** | `markovPersistence` | `string` | `'session'` | `data-flash-markov-persistence` | Persistence backend for Markov AI models: `'session'`, `'indexeddb'`, or `'memory'`. |
 | **31** | `serviceWorker` | `boolean` | `false` | `data-flash-service-worker` | Automatically register Flash Page Service Worker companion for streaming cache. |
+| **32** | `markovSeeds` | `object \| string \| null` | `null` | `data-flash-markov-seeds` | Server-seeded Markov navigation priors (inline JSON object or same-origin JSON URL). |
+| **33** | `modulepreload` | `boolean` | `false` | `data-flash-modulepreload` | Pre-warm ES module entrypoints (`rel="modulepreload"` and `type="module"`) from prefetched HTML. |
 
 ---
 
@@ -149,6 +151,31 @@ init({
     serviceWorker: true
 })
 ```
+
+### 11. Server-Seeded Markov Priors (`markovSeeds`)
+Eliminates cold-start prediction lag for first-time visitors by seeding 1st-order and 2nd-order transition probabilities from an inline object or a same-origin JSON endpoint:
+
+```javascript
+init({
+    markov: true,
+    markovSeeds: {
+        '/': { '/pricing': 15, '/docs': 6 },
+        '/ > /pricing': { '/signup': 10 }
+    }
+})
+```
+* **Non-Destructive Merge:** Seeds only populate paths that have no local user history and never evict user-observed transitions (`50`-path / `5`-destination caps).
+* **Security:** Key lengths are bounded to 512 chars, remote URLs are restricted to same-origin `http:`/`https:` endpoints, and payloads are capped at 128 KB.
+
+### 12. ES Module Warming (`modulepreload`)
+When enabled (`true`), scans prefetched HTML for `<link rel="modulepreload">` and `<script type="module" src="...">` entrypoints and pre-warms up to 4 modules per page at low priority:
+
+```javascript
+init({
+    modulepreload: true
+})
+```
+* Automatically excludes Flash Page self-scripts, blocks dangerous URI schemes (`javascript:`, `data:`, `vbscript:`, `file:`), and prevents mixed-content `http:` fetches on `https:` pages.
 
 ---
 

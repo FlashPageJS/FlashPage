@@ -14,8 +14,8 @@ integrations/shopify/
 ├── snippets/
 │   └── flash-page-helper.liquid    # Reusable Liquid helper for product cards, cart exemptions & quick-buy
 ├── assets/
-│   ├── flashpage.min.js            # Compiled Full Edition (42 KB min / 11.5 KB gz)
-│   └── flashpage.lite.min.js       # Compiled Lite Edition (30 KB min / 8.2 KB gz)
+│   ├── flashpage.min.js            # Compiled Full Edition (57.2 KB min / 14.5 KB gz)
+│   └── flashpage.lite.min.js       # Compiled Lite Edition (34.8 KB min / 9.0 KB gz)
 └── README.md                       # Comprehensive Shopify integration guide
 ```
 
@@ -61,6 +61,9 @@ Merchants can enable Flash Page with a single click without modifying their them
    - **Bundle Edition:** Choose between Full Edition or Lite Edition.
    - **Preload Strategy:** Select hover delay (65ms, 120ms), mousedown, intent cone, or viewport.
    - **Speculation Mode:** Toggle between `prerender` (instant 0ms) or `prefetch` (document cache).
+   - **Link Scoping:** Toggle query string preloading (`?sort_by=`, `?page=`) and external origin links.
+   - **Predictive Intelligence 2.0:** Configure Markov AI persistence (`session`, `indexeddb`, `memory`) and Server-Seeded Markov Priors (`markov_seeds`).
+   - **Subresource & ES Module Warming:** Enable CSS/font warming (`subresources`), ES module `modulepreload` warming, and CDN Preconnect 2.0.
    - **E-Commerce Safeguards:** Ensure Cart Safeguards is active (protects `/cart` and `/checkout`).
    - **Custom Exclusions:** Add store-specific paths to exclude (e.g. `/gift-card, /wholesale`).
    - **DevTools HUD:** Enable HUD overlay (can be restricted to store admins / design mode).

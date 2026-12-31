@@ -65,7 +65,7 @@ export function initTelemetry() {
 
             const config = getConfig()
             if (typeof config.onMetric === 'function') {
-                config.onMetric(metric)
+                try { config.onMetric(metric) } catch {}
             }
 
             dispatchExporters(metric, config)

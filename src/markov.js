@@ -47,12 +47,12 @@ function sanitizeMatrix(rawObj) {
     const clean = {}
     if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) return clean
     for (const key of Object.keys(rawObj)) {
-        if (FORBIDDEN_KEYS.has(key)) continue
+        if (FORBIDDEN_KEYS.has(key) || key.length > 512) continue
         const val = rawObj[key]
         if (val && typeof val === 'object' && !Array.isArray(val)) {
             const cleanSub = {}
             for (const subKey of Object.keys(val)) {
-                if (FORBIDDEN_KEYS.has(subKey)) continue
+                if (FORBIDDEN_KEYS.has(subKey) || subKey.length > 512) continue
                 const count = val[subKey]
                 if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
                     cleanSub[subKey] = Math.min(count, 100000)
@@ -96,11 +96,96 @@ function saveStoredMatrix(storageKey, matrix) {
     }
 }
 
-export function initMarkovModel(onPreloadRequest) {
+function mergeSeedBucket(targetMatrix, seedBucket) {
+    const cleanSeeds = sanitizeMatrix(seedBucket)
+    let currentCount = Object.keys(targetMatrix).filter(k => !FORBIDDEN_KEYS.has(k)).length
+    for (const [src, dests] of Object.entries(cleanSeeds)) {
+        if (currentCount >= 50) break
+        if (FORBIDDEN_KEYS.has(src)) continue
+        if (!Object.prototype.hasOwnProperty.call(targetMatrix, src)) {
+            const limitedDests = {}
+            for (const [d, c] of Object.entries(dests).slice(0, 5)) {
+                if (!FORBIDDEN_KEYS.has(d)) limitedDests[d] = c
+            }
+            if (Object.keys(limitedDests).length > 0) {
+                targetMatrix[src] = limitedDests
+                currentCount++
+            }
+        }
+    }
+}
+
+export function seedMarkovModel(seeds) {
+    try {
+        if (!seeds || typeof seeds !== 'object' || Array.isArray(seeds)) return false
+
+        const firstOrderSeeds = {}
+        const secondOrderSeeds = {}
+
+        for (const [key, val] of Object.entries(seeds)) {
+            if (FORBIDDEN_KEYS.has(key) || !val || typeof val !== 'object' || Array.isArray(val)) continue
+            if (key.includes(' > ')) {
+                secondOrderSeeds[key] = val
+            } else {
+                firstOrderSeeds[key] = val
+            }
+        }
+
+        if (Object.keys(firstOrderSeeds).length > 0) {
+            const matrix1 = getStoredMatrix('flash_markov')
+            mergeSeedBucket(matrix1, firstOrderSeeds)
+            saveStoredMatrix('flash_markov', matrix1)
+        }
+
+        if (Object.keys(secondOrderSeeds).length > 0) {
+            const matrix2 = getStoredMatrix('flash_markov_2nd')
+            mergeSeedBucket(matrix2, secondOrderSeeds)
+            saveStoredMatrix('flash_markov_2nd', matrix2)
+        }
+
+        return true
+    } catch {
+        return false
+    }
+}
+
+async function fetchAndSeedMarkov(seedUrl) {
+    try {
+        if (typeof fetch !== 'function' || typeof seedUrl !== 'string') return
+        const loc = typeof location !== 'undefined' ? location : null
+        const parsed = new URL(seedUrl, loc ? loc.href : undefined)
+        if (!['http:', 'https:'].includes(parsed.protocol)) return
+        if (loc && parsed.origin !== loc.origin) return
+        if (loc && loc.protocol === 'https:' && parsed.protocol === 'http:') return
+
+        const res = await fetch(parsed.href, {
+            credentials: 'omit',
+            priority: 'low'
+        })
+        if (!res || !res.ok) return
+        const rawText = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json())
+        if (!rawText || rawText.length > 131072) return
+        const data = JSON.parse(rawText)
+        seedMarkovModel(data)
+    } catch {}
+}
+
+export function initMarkovModel(onPreloadRequest, signal = null) {
     const config = getConfig()
     if (!config.markov || typeof window === 'undefined') return
 
     try {
+        if (config.markovSeeds) {
+            if (typeof config.markovSeeds === 'object') {
+                seedMarkovModel(config.markovSeeds)
+            } else if (typeof config.markovSeeds === 'string') {
+                const requestIdleSeed = window.requestIdleCallback || ((cb) => setTimeout(cb, 250))
+                requestIdleSeed(() => {
+                    if (signal && signal.aborted) return
+                    fetchAndSeedMarkov(config.markovSeeds)
+                })
+            }
+        }
         const prevPath = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('flash_last_path') : null
         const prev2Path = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('flash_prev2_path') : null
         const currentPath = location.pathname
@@ -121,6 +206,7 @@ export function initMarkovModel(onPreloadRequest) {
         // Schedule idle prediction
         const requestIdle = window.requestIdleCallback || ((cb) => setTimeout(cb, 200))
         requestIdle(() => {
+            if (signal && signal.aborted) return
             const predictedPath = predictNextLink(currentPath, prevPath)
             if (predictedPath) {
                 logDebug(`[Markov Model] High probability next destination predicted: ${predictedPath}`)

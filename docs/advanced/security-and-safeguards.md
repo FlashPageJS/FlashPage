@@ -183,9 +183,17 @@ Flash Page enforces strict FIFO rolling window caps:
 
 ---
 
-## 13. Device & Battery Awareness
+## 13. Device, Network & Auth Route Safeguards
 
-Flash Page respects user battery life and cellular data limits:
+### Auth, Login, Logout, OAuth & SSO Route Protection
+In `src/guards.js`, `src/engines.js`, and `src/sw.js`, Flash Page permanently blocks speculative requests on authentication and destructive routes—even when `allowQueryString: true` and `cartSafeguards: false`—including `/login`, `/signin`, `/sign-in`, `/log-in`, `/logout`, `/signout`, `/oauth`, `/sso`, `/reset-password`, `/forgot-password`, `/admin`, `/wp-admin`, `/wp-login`, `/delete`, `/destroy`, and `/remove`.
+
+### Userinfo `@` Credential-Phishing Guard
+In `src/guards.js`, any URL containing embedded credentials (`urlObj.username || urlObj.password`, such as `https://trusted.com@evil.com/`) is immediately rejected even when `allowExternalLinks: true`.
+
+### Device, Battery & Offline Awareness
+Flash Page respects user battery life, network state, and cellular data limits:
+* **Offline Mode:** If `navigator.onLine === false`, `isEnvironmentEligible()` halts new network preloads until connectivity returns (while `src/sw.js` can still serve cached navigation responses offline).
 * **Save-Data Header:** If `navigator.connection.saveData` is `true`, prefetching halts immediately.
 * **Slow 2G Networks:** On slow 2G connections, speculative prefetching is suspended to avoid consuming high-latency cellular buffers.
 * **Low Battery Guard:** If the device battery level drops below **20%** while actively discharging, prefetching is paused.

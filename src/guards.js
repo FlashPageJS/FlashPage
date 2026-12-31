@@ -54,8 +54,9 @@ export function isUrlPreloadable(url, config = getConfig(), anchor = null) {
         return false
     }
 
-    // Protocol check
+    // Protocol check & userinfo credential-phishing guard
     if (!['http:', 'https:'].includes(urlObj.protocol)) return false
+    if (urlObj.username || urlObj.password) return false
     if (loc && urlObj.protocol === 'http:' && loc.protocol === 'https:') return false
 
     // Reject preloading the exact current page
@@ -92,9 +93,9 @@ export function isUrlPreloadable(url, config = getConfig(), anchor = null) {
         return false
     }
 
-    // Action path check (sensitive endpoints) with multi-pass decoding
+    // Action & Auth path check (sensitive endpoints, login/logout, OAuth/SSO, destructive routes) with multi-pass decoding
     const path = safeDecodeURI(urlObj.pathname).toLowerCase()
-    if (/(^|\/)(logout|signout|sign-out|log-out|delete|destroy|remove|admin|wp-admin|wp-login)(\/|$|\.)/i.test(path)) {
+    if (/(^|\/)(login|signin|sign-in|log-in|logout|signout|sign-out|log-out|oauth|sso|reset-password|forgot-password|delete|destroy|remove|admin|wp-admin|wp-login)(\/|$|\.)/i.test(path)) {
         return false
     }
 

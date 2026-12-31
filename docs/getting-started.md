@@ -29,12 +29,12 @@ Add the script tag before the closing `</body>` tag of your HTML document:
 
 #### Full Edition (With Markov AI, DevTools HUD, and Subresource Warming):
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/flash-page@1.3.0/flashpage.min.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/flash-page@1.4.0/flashpage.min.js"></script>
 ```
 
 #### Lite Edition (Ultra-lean, zero UI, core speculation only):
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/flash-page@1.3.0/flashpage.lite.min.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/flash-page@1.4.0/flashpage.lite.min.js"></script>
 ```
 
 ### Option C: Self-Hosted Direct Download
@@ -142,11 +142,11 @@ Or on the `<body>` element:
 6. You will see an immediate network entry for that destination document before you click!
 
 ### Step 2: In-Browser DevTools HUD Overlay
-If you enabled the HUD (`hud: true` or `data-flash-hud`), press **`Ctrl + Shift + F`** on your keyboard (or tap 4 times with three fingers on mobile devices). A sleek real-time diagnostic panel will appear in the lower-right corner showing:
+If you enabled the HUD (`hud: true` or `data-flash-hud`), press **`Ctrl + Shift + F`** on your keyboard (or `Cmd + Shift + F` on macOS), or call `toggleHUD()` programmatically. A real-time diagnostic panel will appear in the lower-right corner showing:
 * **Engine**: `document-rules`, `speculation-list`, `link`, or `fetch`
-* **Queue Depth**: Number of active and queued preload requests
-* **Server Status**: Green when server health is optimal, orange when backpressure backoff is active
-* **Visual Glow**: Preloaded links on the page will highlight with a soft cyan glow
+* **Queue Depth**: Active in-flight and queued preload requests (`Active / Queue`)
+* **Server Status**: Green (`Normal`) when server health is optimal, red (`Backpressure`) when 429/503 backoff is active
+* **Visual Glow**: Preloaded links on the page highlight with a cyan outline (`a[data-flash-highlighted="true"]`)
 
 ---
 
@@ -189,7 +189,7 @@ For full testing instructions and security audit details, see the [Testing & Aud
 
 ## Next Steps
 
-* Explore the [Configuration Reference](./configuration-reference.md) for details on all 31 parameters.
+* Explore the [Configuration Reference](./configuration-reference.md) for details on all 33 parameters.
 * Review the [Programmatic API Reference](./api-reference.md) for runtime status and queue methods.
 * Read the [Testing & Auditing Guide](./testing-and-auditing.md) for QA and verification workflows.
 * Read the framework guide specific to your project:

@@ -10,7 +10,7 @@ The Flash Page HUD provides instant visual feedback directly in the browser wind
 
 ```text
 ┌────────────────────────────────────────────────────────┐
-│ ⚡ Flash Page v1.3.0                           [×]     │
+│ ⚡ Flash Page v1.4.0                           [×]     │
 ├────────────────────────────────────────────────────────┤
 │ Engine: Native Speculation Rules (Document)            │
 │ Preloaded: 4                                           │
@@ -82,6 +82,7 @@ window.addEventListener('flash:metric', (event) => {
 ```
 
 ### Using the `onMetric` Callback:
+Both `onMetric` and `onPreload` callbacks are exception-isolated so user callback errors never interrupt preloading or downstream telemetry exporters:
 ```javascript
 import { init } from 'flash-page'
 
@@ -176,7 +177,7 @@ Prerendering a page in the background can distort session replay recordings (e.g
 When `isolateHeatmaps: true` is active (the default), Flash Page automatically coordinates with the browser `prerendering` lifecycle:
 1. **Detection:** Detects whether the current document is in a background prerendering state (`document.prerendering === true`).
 2. **Pausing:** Automatically calls pause/shutdown on detected third-party vendor SDKs:
-   * **Hotjar:** `window.hj('pause')`
-   * **Microsoft Clarity:** `window.clarity('pause')`
-   * **FullStory:** `window.FS('shutdown')`
-3. **Resumption:** Listens for the `prerenderingchange` event and cleanly resumes recording as soon as the user activates the tab into the foreground.
+   * **Hotjar:** `window.hj.pause()`
+   * **Microsoft Clarity:** `window.clarity.pause()`
+   * **FullStory:** `window.FS.shutdown()`
+3. **Resumption:** Listens for the `prerenderingchange` event and cleanly resumes recording (`window.hj.resume()`, `window.clarity.resume()`, `window.FS.restart()`) as soon as the user activates the tab into the foreground.

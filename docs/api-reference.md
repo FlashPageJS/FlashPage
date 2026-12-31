@@ -166,6 +166,24 @@ function recordTransition2(fromPath1: string, fromPath2: string, toPath: string)
 
 ---
 
+### `seedMarkovModel(seeds)`
+Seeds the local Markov transition model with server-provided prior probabilities without overwriting existing user-observed routes. Accepts both 1st-order (`'/from': { '/to': weight }`) and 2nd-order (`'/a > /b': { '/c': weight }`) entries.
+
+```typescript
+function seedMarkovModel(seeds: Record<string, Record<string, number>>): boolean
+```
+
+---
+
+### `extractModulePreloads(htmlText)`
+Extracts up to 4 ES module URLs (`<link rel="modulepreload">` and `<script type="module" src="...">`, excluding Flash Page itself) from an HTML document string.
+
+```typescript
+function extractModulePreloads(htmlText: string): string[]
+```
+
+---
+
 ### `registerServiceWorker(swPath?, options?)`
 Registers the companion Flash Page Service Worker for streaming subresource caching and offline instant navigation.
 
@@ -254,8 +272,10 @@ function useFlash(config?: Partial<FlashPageConfig>): FlashPageHookReturn
 * `predictNextLink(fromPath, prevPath?)`: Queries the Markov AI model for the predicted next destination.
 * `recordTransition(fromPath, toPath)`: Records a 1st-order transition in the Markov model.
 * `recordTransition2(fromPath1, fromPath2, toPath)`: Records a 2nd-order sequential transition in the Markov model.
+* `seedMarkovModel(seeds)`: Seeds 1st-order and 2nd-order cold-start priors without overwriting user history.
 * `registerServiceWorker(swPath?, options?)`: Registers the Flash Page Service Worker companion.
 * `preconnectOrigins(origins)`: Pre-resolves DNS and establishes TLS handshakes for external CDNs.
+* `extractModulePreloads(htmlText)`: Extracts up to 4 safe ES module URLs from HTML.
 * `isServerHealthy()`: Returns whether origin server is currently free of backpressure (429/503).
 * `isEnvironmentEligible()`: Returns whether current network and device battery permit preloading.
 * `setBackpressure(retryAfterSeconds?)`: Manually engages origin backpressure cooldown.
@@ -337,6 +357,8 @@ export interface FlashPageConfig {
     crossOriginProxy?: boolean
     markovPersistence?: 'session' | 'indexeddb' | 'memory'
     serviceWorker?: boolean
+    markovSeeds?: Record<string, Record<string, number>> | string | null
+    modulepreload?: boolean
 }
 
 export interface FlashPageMetric {
@@ -374,8 +396,10 @@ export interface FlashPageHookReturn {
     predictNextLink: (fromPath: string, prevPath?: string | null) => string | null
     recordTransition: (fromPath: string, toPath: string) => void
     recordTransition2: (fromPath1: string, fromPath2: string, toPath: string) => void
+    seedMarkovModel: (seeds: Record<string, Record<string, number>>) => boolean
     registerServiceWorker: (swPath?: string, options?: RegistrationOptions) => Promise<ServiceWorkerRegistration | null>
     preconnectOrigins: (origins: string[]) => void
+    extractModulePreloads: (htmlText: string) => string[]
     isServerHealthy: () => boolean
     isEnvironmentEligible: () => boolean
     setBackpressure: (retryAfterSeconds?: number) => void

@@ -24,7 +24,7 @@
   endif
 -%}
 
-<!-- Flash Page Engine v1.3.0 -->
+<!-- Flash Page Engine v1.4.0 -->
 <script
   type="module"
   src="{{ script_file | asset_url }}"
@@ -32,6 +32,8 @@
   data-flash-specrules="{{ block.settings.specrules | escape }}"
   data-flash-max-concurrent="{{ block.settings.max_concurrent | escape }}"
   {% if block.settings.delay_hover > 0 %}data-flash-delay-on-hover="{{ block.settings.delay_hover | escape }}"{% endif %}
+  {% if block.settings.allow_query_string %}data-flash-allow-query-string{% endif %}
+  {% if block.settings.allow_external_links %}data-flash-allow-external-links{% endif %}
   {% if block.settings.cart_safeguards %}data-flash-cart-safeguards{% else %}data-flash-no-cart-safeguards{% endif %}
   {% if block.settings.priority_queue %}data-flash-priority-queue{% else %}data-flash-no-priority-queue{% endif %}
   {% if block.settings.preconnect_cdn %}data-flash-preconnect-cdn{% else %}data-flash-no-preconnect-cdn{% endif %}
@@ -39,9 +41,11 @@
   {% if block.settings.service_worker %}data-flash-service-worker{% endif %}
   {% if block.settings.adaptive_concurrency %}data-flash-adaptive-concurrency{% endif %}
   {% if block.settings.subresources %}data-flash-subresources{% endif %}
+  {% if block.settings.modulepreload %}data-flash-modulepreload{% endif %}
   {% if block.settings.isolate_heatmaps %}data-flash-isolate-heatmaps{% else %}data-flash-no-isolate-heatmaps{% endif %}
   {% if block.settings.markov_enabled %}
     data-flash-markov-persistence="{{ block.settings.markov_persistence | escape }}"
+    {% if block.settings.markov_seeds != blank %}data-flash-markov-seeds="{{ block.settings.markov_seeds | escape }}"{% endif %}
   {% else %}
     data-flash-no-markov
   {% endif %}
@@ -157,6 +161,20 @@
       "default": 65
     },
     {
+      "type": "checkbox",
+      "id": "allow_query_string",
+      "label": "Allow Query String Preloading",
+      "default": false,
+      "info": "Permits preloading filtered collection or pagination URLs containing query parameters."
+    },
+    {
+      "type": "checkbox",
+      "id": "allow_external_links",
+      "label": "Allow External Origin Links",
+      "default": false,
+      "info": "Allows preloading external domains (pair with Cross-Origin Privacy Proxy below)."
+    },
+    {
       "type": "header",
       "content": "🛒 E-Commerce & Checkout Safeguards"
     },
@@ -204,11 +222,25 @@
       ]
     },
     {
+      "type": "text",
+      "id": "markov_seeds",
+      "label": "Server-Seeded Markov Priors (JSON or URL)",
+      "placeholder": "/apps/flash-seeds.json",
+      "info": "Optional same-origin JSON endpoint or JSON string to seed cold-start predictions."
+    },
+    {
       "type": "checkbox",
       "id": "subresources",
       "label": "Pre-warm Critical CSS & Fonts",
       "default": false,
       "info": "Extracts linked stylesheets and fonts from prefetched HTML to prevent layout shift."
+    },
+    {
+      "type": "checkbox",
+      "id": "modulepreload",
+      "label": "Pre-warm ES Module Entrypoints",
+      "default": false,
+      "info": "Extracts rel=\"modulepreload\" and type=\"module\" scripts from prefetched HTML for faster hydration."
     },
     {
       "type": "checkbox",

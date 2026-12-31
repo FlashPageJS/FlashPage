@@ -59,15 +59,26 @@ function notifyListeners() {
     })
 }
 
+function normalizePreloadUrl(url) {
+    if (!url || typeof url !== 'string') return url
+    try {
+        const loc = typeof location !== 'undefined' ? location.href : undefined
+        return loc ? new URL(url, loc).href : url
+    } catch {
+        return url
+    }
+}
+
 export function hasPreloaded(url) {
-    return _preloadedUrls.has(url)
+    return _preloadedUrls.has(normalizePreloadUrl(url))
 }
 
 export function enqueuePrefetch(url, priority = 'auto', onSubresources) {
-    _preloadedUrls.add(url)
+    const normalizedUrl = normalizePreloadUrl(url)
+    _preloadedUrls.add(normalizedUrl)
     const config = getConfig()
     const weight = getPriorityWeight(priority)
-    const item = { url, priority, onSubresources, weight, timestamp: Date.now() }
+    const item = { url: normalizedUrl, priority, onSubresources, weight, timestamp: Date.now() }
 
     if (config.priorityQueue) {
         // Insert before the first item with less-or-equal weight (priority order + LIFO within tier)
@@ -118,7 +129,7 @@ async function executePreload(url, priority, onSubresources) {
         let responseText = null
 
         if (typeof config.onPreload === 'function') {
-            config.onPreload(url, mode)
+            try { config.onPreload(url, mode) } catch {}
         }
 
         if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
@@ -135,12 +146,12 @@ async function executePreload(url, priority, onSubresources) {
             await preloadUsingLink(url, priority)
         } else if (mode === 'fetch') {
             const res = await preloadUsingFetch(url)
-            if (res && res.text) {
+            if (res && res.ok && typeof res.text === 'function') {
                 responseText = await res.text()
             }
         }
 
-        if (config.subresources && responseText && typeof onSubresources === 'function') {
+        if ((config.subresources || config.modulepreload) && responseText && typeof onSubresources === 'function') {
             onSubresources(responseText)
         }
     } catch (err) {

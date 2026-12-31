@@ -358,6 +358,7 @@ async function syncWordPressAssets() {
         await fs.mkdir(wpAssetsDir, { recursive: true })
         await fs.copyFile(path.resolve(ROOT, 'flashpage.min.js'), path.resolve(wpAssetsDir, 'flashpage.min.js'))
         await fs.copyFile(path.resolve(ROOT, 'flashpage.lite.min.js'), path.resolve(wpAssetsDir, 'flashpage.lite.min.js'))
+        await fs.copyFile(path.resolve(ROOT, 'flashpage.sw.min.js'), path.resolve(wpAssetsDir, 'flashpage.sw.min.js'))
         console.log('🔌 Synchronized WordPress Plugin Assets')
     } catch {}
 }

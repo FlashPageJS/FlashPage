@@ -836,4 +836,160 @@ for (const badPath of maliciousSwPaths) {
 }
 console.log('    ✓ Dangerous Service Worker registration schemes (javascript:, data:, vbscript:) neutralized')
 
+// ==========================================
+// 26. SERVER-SEEDED MARKOV SANITIZATION & SEED URL DEFENSE
+// ==========================================
+console.log('  26. Verifying server-seeded Markov prototype pollution & cross-origin URL rejection...')
+
+import { seedMarkovModel, resetMarkovState } from '../src/markov.js'
+
+seedMarkovModel({
+    '__proto__': { 'pollutedSeed': true },
+    '/safe-seed': {
+        '__proto__': 99,
+        '/bad-nan': NaN,
+        '/bad-neg': -10,
+        '/good-dest': 8
+    }
+})
+assert.equal(({}).pollutedSeed, undefined, 'seedMarkovModel must not pollute Object.prototype')
+
+const crossOriginSeedDataset = parseDatasetConfig({ flashMarkovSeeds: 'https://evil-attacker.com/seeds.json' })
+assert.equal(crossOriginSeedDataset.markovSeeds, undefined, 'Cross-origin markovSeeds URL must be rejected')
+
+const sameOriginSeedDataset = parseDatasetConfig({ flashMarkovSeeds: '/seeds/markov.json' })
+assert.equal(sameOriginSeedDataset.markovSeeds, 'https://secure-bank.example.com/seeds/markov.json', 'Same-origin markovSeeds URL should be accepted')
+
+// Oversized seeds must not evict existing user-observed paths
+resetMarkovState()
+globalThis.localStorage.clear()
+recordTransition('/user-real-path', '/user-dest')
+recordTransition('/user-real-path', '/user-dest')
+recordTransition('/user-real-path', '/user-dest')
+const hugeSeeds = {}
+for (let i = 0; i < 65; i++) {
+    hugeSeeds[`/seed-spam-${i}`] = { '/target': 10 }
+}
+seedMarkovModel(hugeSeeds)
+assert.equal(predictNextLink('/user-real-path'), '/user-dest', 'Oversized seed payload must never evict existing user transitions')
+
+// Modulepreload scheme injection defense
+import { extractModulePreloads } from '../src/subresources.js'
+const maliciousModHtml = `
+  <link rel="modulepreload" href="javascript:alert(1)">
+  <link rel="modulepreload" href="data:text/javascript,evil()">
+  <script type="module" src="vbscript:msgbox(1)"></script>
+  <script type="module" src="file:///etc/passwd"></script>
+  <link rel="modulepreload" href="/assets/safe-entry.js">
+`
+const safeMods = extractModulePreloads(maliciousModHtml)
+assert.deepEqual(safeMods, ['/assets/safe-entry.js'], 'extractModulePreloads must strip dangerous URI schemes')
+console.log('    ✓ Server-seeded Markov priors and modulepreload extraction safely hardened')
+
+// ==========================================
+// 27. SECURITY INVARIANTS UNDER PERMISSIVE PARAMETER COMBINATIONS
+// ==========================================
+console.log('  27. Verifying security invariants under permissive parameter combinations...')
+
+// Combination A: allowExternalLinks=true + allowQueryString=true must still block dangerous schemes, backslash evasions, sensitive paths, and cart mutations
+resetConfig()
+setConfig({ allowExternalLinks: true, allowQueryString: true, cartSafeguards: true, crossOriginProxy: true })
+const permissiveBlocked = [
+    'javascript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    '/\\evil.com/phish',
+    '\\evil.com/phish',
+    'http://downgrade-external.com/page',
+    'https://secure-bank.example.com/logout',
+    'https://secure-bank.example.com/cart?add-to-cart=99',
+    'https://secure-bank.example.com/items?action=delete&id=1'
+]
+for (const url of permissiveBlocked) {
+    assert.equal(isPreloadable({ ...baseAnchor, href: url }), false, `Permissive config must still block unsafe URL: ${url}`)
+}
+assert.equal(isPreloadable({ ...baseAnchor, href: 'https://partner.example.com/docs?ref=home' }), true, 'Permissive config should allow safe HTTPS external URL with query string')
+
+// Combination B: whitelist=true with explicit data-flash must NEVER override protocol, downgrade, logout, or cart safeguards
+setConfig({ whitelist: true, allowExternalLinks: true, allowQueryString: true, cartSafeguards: true })
+const whitelistedDangerous = [
+    'javascript:void(0)',
+    'http://insecure.example.com/login',
+    'https://secure-bank.example.com/logout',
+    'https://secure-bank.example.com/checkout'
+]
+for (const url of whitelistedDangerous) {
+    assert.equal(
+        isPreloadable({ ...baseAnchor, href: url, dataset: { flash: '' } }),
+        false,
+        `data-flash whitelist opt-in must never bypass security/cart guards for: ${url}`
+    )
+}
+
+// Combination C: cartSafeguards=false must still block auth/destructive endpoints and dangerous schemes
+resetConfig()
+setConfig({ cartSafeguards: false, allowExternalLinks: false, allowQueryString: true })
+assert.equal(isPreloadable({ ...baseAnchor, href: 'https://secure-bank.example.com/cart' }), true, 'cartSafeguards=false allows /cart')
+assert.equal(isPreloadable({ ...baseAnchor, href: 'https://secure-bank.example.com/logout' }), false, 'cartSafeguards=false must still block /logout')
+assert.equal(isPreloadable({ ...baseAnchor, href: 'https://secure-bank.example.com/admin/delete' }), false, 'cartSafeguards=false must still block /delete')
+assert.equal(isPreloadable({ ...baseAnchor, href: 'javascript:alert(1)' }), false, 'cartSafeguards=false must still block javascript:')
+
+resetConfig()
+console.log('    ✓ All security invariants hold across permissive parameter combinations')
+
+// ==========================================
+// 28. AUTH / LOGIN / LOGOUT, USERINFO PHISHING, DOM CLOBBERING & OFFLINE RESILIENCE
+// ==========================================
+console.log('  28. Verifying auth/login/logout protection, userinfo phishing, DOM clobbering & offline mode...')
+
+resetConfig()
+setConfig({ allowExternalLinks: true, allowQueryString: true, cartSafeguards: false })
+
+// 1. Login, Logout, OAuth, SSO, and Password Reset routes must never be preloaded
+const authRoutes = [
+    'https://secure-bank.example.com/login',
+    'https://secure-bank.example.com/signin?next=/dashboard',
+    'https://secure-bank.example.com/logout',
+    'https://secure-bank.example.com/oauth/callback?code=single-use-secret',
+    'https://secure-bank.example.com/sso?SAMLResponse=abc',
+    'https://secure-bank.example.com/reset-password?token=12345'
+]
+for (const authUrl of authRoutes) {
+    assert.equal(isPreloadable({ ...baseAnchor, href: authUrl }), false, `Auth/session route must never be preloaded: ${authUrl}`)
+}
+
+// 2. Userinfo @ credential-phishing URLs must be rejected even when external links are allowed
+assert.equal(
+    isPreloadable({ ...baseAnchor, href: 'https://secure-bank.example.com@evil-phishing.com/dashboard' }),
+    false,
+    'Userinfo @ phishing URL must be rejected'
+)
+assert.equal(
+    isPreloadable({ ...baseAnchor, href: 'https://admin:secret@secure-bank.example.com/home' }),
+    false,
+    'Embedded username:password URL must be rejected'
+)
+
+// 3. Control-character / tab / CRLF scheme obfuscation
+assert.equal(isPreloadable({ ...baseAnchor, href: 'java\tscript:alert(1)' }), false, 'Tab-obfuscated javascript: must be rejected')
+assert.equal(isPreloadable({ ...baseAnchor, href: 'java\r\nscript:alert(1)' }), false, 'CRLF-obfuscated javascript: must be rejected')
+
+// 4. DOM clobbering resilience (malformed / non-string href & missing methods)
+assert.equal(isPreloadable({ href: { toString: () => 'javascript:alert(1)' }, dataset: null }), false, 'Clobbered href object must be rejected')
+assert.equal(isPreloadable({ getAttribute: () => 'https://secure-bank.example.com/logout' }), false, 'getAttribute-only logout link must be rejected')
+
+// 5. Offline vs Online eligibility check
+import { isEnvironmentEligible } from '../src/config.js'
+const prevNav = globalThis.navigator
+try {
+    setMockNavigator({ onLine: false })
+    assert.equal(isEnvironmentEligible(), false, 'isEnvironmentEligible must return false when offline (navigator.onLine === false)')
+    setMockNavigator({ onLine: true })
+    assert.equal(isEnvironmentEligible(), true, 'isEnvironmentEligible must return true when online (navigator.onLine === true)')
+} finally {
+    setMockNavigator(prevNav)
+    resetConfig()
+}
+
+console.log('    ✓ Auth routes, userinfo phishing, DOM clobbering, and offline/online transitions verified')
+
 console.log('\n🔒 ALL SECURITY, EXPLOIT & EDGE CASE AUDITS PASSED WITH ZERO VULNERABILITIES!')

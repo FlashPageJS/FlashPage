@@ -106,14 +106,41 @@ When loading matrices from `localStorage` or `IndexedDB`, Flash Page runs `sanit
 
 ---
 
-## 6. Programmatic Querying & APIs
+## 6. Server-Seeded Markov Priors (`markovSeeds`)
 
-You can query predictions and record custom transitions programmatically:
+To eliminate the cold-start gap for first-time visitors, Flash Page v1.4.0 supports seeding initial 1st-order and 2nd-order transition probabilities from your backend or a same-origin JSON endpoint:
 
 ```javascript
-import { predictNextLink, recordTransition, recordTransition2 } from 'flash-page'
+init({
+    markov: true,
+    markovSeeds: {
+        '/': { '/pricing': 15, '/docs': 6 },
+        '/ > /pricing': { '/signup': 10 }
+    }
+})
+```
+Or via a same-origin JSON endpoint on HTML dataset attributes:
+```html
+<script type="module" src="/js/flashpage.min.js" data-flash-markov-seeds="/markov-seeds.json"></script>
+```
+* **Non-Destructive Merge:** Seeds only populate paths that have no local user-observed history yet and never evict existing user transitions.
+* **Security:** Seed payloads are sanitized (`sanitizeMatrix()`), key lengths are bounded to 512 chars, remote fetches are restricted to same-origin `http:`/`https:` URLs, and response bodies are capped at 128 KB.
 
-// 1. Record custom multi-step transition
+---
+
+## 7. Programmatic Querying & APIs
+
+You can query predictions, seed priors, and record custom transitions programmatically:
+
+```javascript
+import { predictNextLink, recordTransition, recordTransition2, seedMarkovModel } from 'flash-page'
+
+// 1. Seed cold-start priors
+seedMarkovModel({
+    '/onboarding/step-1': { '/onboarding/step-2': 12 }
+})
+
+// 2. Record custom multi-step transition
 recordTransition2('/onboarding/step-1', '/onboarding/step-2', '/onboarding/step-3')
 
 // 2. Query prediction using current and previous path

@@ -1,5 +1,5 @@
 /*!
- * Flash Page Service Worker Companion v1.3.0
+ * Flash Page Service Worker Companion v1.4.0
  * Instant Navigation & Subresource Cache Acceleration
  * Copyright (C) 2026 Flash Page Contributors
  * Licensed under the GNU General Public License v3.0 (GPL-3.0-or-later)
@@ -26,7 +26,7 @@ function safeDecode(str) {
 
 function isSensitivePath(url) {
     const path = safeDecode(url.pathname || '').toLowerCase()
-    if (/(^|\/)(cart|checkout|basket|bag|shopping-cart|account|my-account|customer\/account|billing|payment|login|logout|signout|sign-out|log-out|admin|wp-admin|wp-login|delete|destroy|remove)(\/|$|\.)/i.test(path)) {
+    if (/(^|\/)(cart|checkout|basket|bag|shopping-cart|account|my-account|customer\/account|billing|payment|login|signin|sign-in|log-in|logout|signout|sign-out|log-out|oauth|sso|reset-password|forgot-password|admin|wp-admin|wp-login|delete|destroy|remove)(\/|$|\.)/i.test(path)) {
         return true
     }
     if (url.search) {
@@ -128,7 +128,7 @@ self.addEventListener('fetch', (event) => {
                         return cached
                     }
                 }
-                return fetch(request)
+                return fetch(request).catch(() => cached || new Response('', { status: 504 }))
             }).catch(() => fetch(request))
         )
     }

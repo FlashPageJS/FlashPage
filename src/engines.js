@@ -57,6 +57,45 @@ export function setupEngine() {
     return _speculationMode
 }
 
+function buildExcludedSelectorList(config) {
+    return [
+        '[data-no-flash]',
+        '[data-no-instant]',
+        '[download]',
+        '[target="_blank"]',
+        '[rel~="nofollow"]',
+        '[data-method]',
+        '[data-turbo-method]',
+        '[hx-post]',
+        '[hx-delete]',
+        '[hx-put]',
+        '[hx-patch]',
+        '[href*="/login"]',
+        '[href*="/signin"]',
+        '[href*="/oauth"]',
+        '[href*="/sso"]',
+        '[href*="/logout"]',
+        '[href*="/signout"]',
+        '[href*="/delete"]',
+        '[href*="/destroy"]',
+        '[href*="/remove"]',
+        '[href*="action=delete"]',
+        '[href*="action=logout"]',
+        '[href*="do=delete"]',
+        '[href*="do=logout"]',
+        ...(config.cartSafeguards ? [
+            '[href*="/cart"]',
+            '[href*="/checkout"]',
+            '[href*="/basket"]',
+            '[href*="/my-account"]',
+            '[href*="add-to-cart="]',
+            '[data-cart-action]',
+            '[data-add-to-cart]',
+            '.add_to_cart_button',
+        ] : [])
+    ].join(', ')
+}
+
 export function setupDocumentSpeculationRules() {
     try {
         const config = getConfig()
@@ -73,6 +112,7 @@ export function setupDocumentSpeculationRules() {
         const eagerness = config.intensity === 'mousedown' || config.intensity === 'mousedown-only'
             ? 'conservative'
             : 'moderate'
+        const excludedSelectors = buildExcludedSelectorList(config)
 
         const rulesList = [
             {
@@ -83,38 +123,7 @@ export function setupDocumentSpeculationRules() {
                         ...(config.whitelist ? [{ selector_matches: '[data-flash], [data-instant]' }] : []),
                         {
                             not: {
-                                selector_matches: [
-                                    '[data-no-flash]',
-                                    '[data-no-instant]',
-                                    '[download]',
-                                    '[target="_blank"]',
-                                    '[rel~="nofollow"]',
-                                    '[data-method]',
-                                    '[data-turbo-method]',
-                                    '[hx-post]',
-                                    '[hx-delete]',
-                                    '[hx-put]',
-                                    '[hx-patch]',
-                                    '[href*="/logout"]',
-                                    '[href*="/signout"]',
-                                    '[href*="/delete"]',
-                                    '[href*="/destroy"]',
-                                    '[href*="/remove"]',
-                                    '[href*="action=delete"]',
-                                    '[href*="action=logout"]',
-                                    '[href*="do=delete"]',
-                                    '[href*="do=logout"]',
-                                    ...(config.cartSafeguards ? [
-                                        '[href*="/cart"]',
-                                        '[href*="/checkout"]',
-                                        '[href*="/basket"]',
-                                        '[href*="/my-account"]',
-                                        '[href*="add-to-cart="]',
-                                        '[data-cart-action]',
-                                        '[data-add-to-cart]',
-                                        '.add_to_cart_button',
-                                    ] : [])
-                                ].join(', ')
+                                selector_matches: excludedSelectors
                             }
                         }
                     ]
@@ -132,25 +141,7 @@ export function setupDocumentSpeculationRules() {
                         ...(config.whitelist ? [{ selector_matches: '[data-flash], [data-instant]' }] : []),
                         {
                             not: {
-                                selector_matches: [
-                                    '[data-no-flash]',
-                                    '[data-no-instant]',
-                                    '[download]',
-                                    '[rel~="nofollow"]',
-                                    '[data-method]',
-                                    '[data-turbo-method]',
-                                    '[hx-post]',
-                                    '[hx-delete]',
-                                    '[hx-put]',
-                                    '[hx-patch]',
-                                    ...(config.cartSafeguards ? [
-                                        '[href*="/cart"]',
-                                        '[href*="/checkout"]',
-                                        '[href*="/basket"]',
-                                        '[href*="add-to-cart="]',
-                                        '.add_to_cart_button',
-                                    ] : [])
-                                ].join(', ')
+                                selector_matches: excludedSelectors
                             }
                         }
                     ]

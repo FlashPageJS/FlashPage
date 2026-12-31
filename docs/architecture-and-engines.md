@@ -36,11 +36,13 @@ Document Rules automatically inherit your exclusion selectors and e-commerce car
           {
             "not": {
               "selector_matches": [
-                "[rel~=nofollow]",
                 "[data-no-flash]",
                 "[download]",
-                "a[href*='/cart']",
-                "a[href*='/checkout']"
+                "[rel~=\"nofollow\"]",
+                "[href*=\"/login\"]",
+                "[href*=\"/logout\"]",
+                "[href*=\"/cart\"]",
+                "[href*=\"/checkout\"]"
               ]
             }
           }
@@ -73,7 +75,7 @@ For browsers that support document prefetching via link tags (Firefox, older Chr
 Active link nodes are monitored in a rolling FIFO array capped at 25 elements, automatically recycling older tags to keep DOM tree overhead minimal.
 
 ### Tier 5: Safari / WebKit Cache Warming
-Apple Safari and iOS WebKit do not support `<link rel="prefetch">` for documents. Flash Page provides an automated fallback (`safariFallback: true`) that issues a low-priority background `fetch()` with credentials and `mode: 'no-cors'`:
+Apple Safari and iOS WebKit do not support `<link rel="prefetch">` for documents. Flash Page provides an automated fallback (`safariFallback: true`) that issues a low-priority background `fetch()` with same-origin credentials:
 ```javascript
 fetch(url, {
     priority: 'low',
@@ -110,7 +112,7 @@ User Actions ──► [Pointer Events] ──► [Intent Cone Physics] ──�
 ```
 
 1. **Unified Pointer Events:** Flash Page uses `pointerover` and `pointerdown` rather than legacy mouse or touch events. This automatically handles touchscreens, stylus pens, and mice with hardware accuracy (`event.pointerType`).
-2. **Intent Cone Physics:** During cursor movement, Flash Page samples cursor coordinates across a sliding 3-point window to calculate movement velocity ($v = \Delta d / \Delta t$) and direction vector $\vec{v}$. If the trajectory vector intersects an anchor bounding rectangle within a 30-degree cone, prefetching triggers immediately before hover begins.
+2. **Intent Cone Physics:** Throttled to ~40Hz (`dt >= 25ms`), Flash Page computes cursor velocity `(vx, vy)` and projects `120px` ahead. When `intentCone: true`, it expands the projection into a 3-point cone (center plus two perpendicular offsets at `spread = 25px`) and inspects `document.elementFromPoint(x, y)` to preload target anchors before hover begins.
 3. **Infinite Feeds & Dynamic SPAs:** A built-in `MutationObserver` watches `document.body` for newly added DOM nodes (such as client-side route changes, infinite scroll feeds, or modal dialogs), binding listeners instantly without requiring manual re-initialization.
 
 ---

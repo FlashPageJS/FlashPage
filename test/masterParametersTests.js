@@ -22,7 +22,7 @@ import {
 import { logDebug } from '../src/config.js'
 import { initTelemetry } from '../src/telemetry.js'
 
-console.log('🧪 Starting Flash Page Master Parameters Matrix Test Suite (All 31 Parameters)...')
+console.log('🧪 Starting Flash Page Master Parameters Matrix Test Suite (All 33 Parameters)...')
 
 // Setup global mock browser environment
 globalThis.location = new URL('https://example.com/blog/article-1')
@@ -569,4 +569,28 @@ const predictedStep3 = predictNextLink('/step2', '/step1')
 assert.equal(predictedStep3, '/step3', '2nd-order Markov prediction should return high-confidence multi-step destination')
 console.log('  ✓ Predictive Intelligence 2.0 (2nd-Order Markov Sequences) verified')
 
-console.log('\n🎉 ALL 31 MASTER PARAMETERS VERIFIED INDIVIDUALLY AND PASSED WITH 100% SUCCESS!')
+// Parameter 32: markovSeeds
+// Server-seeded Markov priors for cold-start prediction
+const seedMatrix = {
+    '/landing': { '/pricing': 15, '/about': 3 },
+    '/landing > /pricing': { '/signup': 10 }
+}
+init({ markovSeeds: seedMatrix })
+assert.deepEqual(status().config.markovSeeds, seedMatrix, 'markovSeeds should store server-seeded matrix')
+assert.equal(predictNextLink('/landing'), '/pricing', 'Cold-start prediction should resolve from markovSeeds')
+assert.equal(predictNextLink('/pricing', '/landing'), '/signup', 'Cold-start 2nd-order prediction should resolve from markovSeeds')
+destroy()
+console.log('  ✓ Parameter 32 (markovSeeds) verified')
+
+// Parameter 33: modulepreload
+// Pre-warms ES module entrypoints discovered in prefetched HTML
+init({ modulepreload: true })
+assert.equal(status().config.modulepreload, true, 'modulepreload should be true when enabled')
+destroy()
+
+init({ modulepreload: false })
+assert.equal(status().config.modulepreload, false, 'modulepreload should be false by default')
+destroy()
+console.log('  ✓ Parameter 33 (modulepreload) verified')
+
+console.log('\n🎉 ALL 33 MASTER PARAMETERS VERIFIED INDIVIDUALLY AND PASSED WITH 100% SUCCESS!')

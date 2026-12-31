@@ -26,11 +26,11 @@ This automatically minifies the latest JavaScript bundles, synchronizes them int
 
 ## 2. WordPress Admin Dashboard (6 Tabs)
 
-The WordPress plugin provides an intuitive, tabbed settings interface covering all 28 library capabilities:
+The WordPress plugin provides an intuitive, tabbed settings interface covering all 33 library capabilities:
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
-│ Flash Page Enterprise Manager v1.3.0                                   │
+│ Flash Page Enterprise Manager v1.4.0                                   │
 ├───────────┬─────────────┬─────────────┬────────────┬───────────┬───────┤
 │  General  │ WooCommerce │ Performance │ Exclusions │ Analytics │ Diag  │
 └───────────┴─────────────┴─────────────┴────────────┴───────────┴───────┘
@@ -50,9 +50,10 @@ The WordPress plugin provides an intuitive, tabbed settings interface covering a
 
 ### Tab 3: Performance, Queue & AI
 * **Prioritized Queue Scheduling**: Elevates user hover and touch interactions ahead of background or idle preloads.
-* **Subresource Preconnect 2.0**: Automatically pre-resolves DNS and establishes TLS handshakes for external CDNs and Google Fonts.
+* **Subresource Preconnect 2.0 & ES Module Warming**: Automatically pre-resolves DNS/TLS handshakes for external CDNs and pre-warms CSS, fonts, and ES module entrypoints (`modulepreload`).
 * **Adaptive Concurrency**: Dynamically adjusts connection pools (1-6) based on client network quality.
-* **Markov Predictive Navigation AI**: Learns visitor browsing paths locally to pre-warm likely destinations during idle time.
+* **Markov Predictive Navigation AI**: Learns visitor browsing paths locally with configurable persistence (`session`, `indexeddb`, `memory`) and optional Server-Seeded Markov Priors JSON.
+* **Cross-Origin Privacy Proxy & Service Worker Companion**: Routes external prefetches through Chrome's anonymous privacy proxy and serves `/flashpage.sw.js` with full `/` root scope via `template_redirect`.
 * **Server Backpressure Guard**: Halts prefetching automatically upon receiving HTTP 429 or 503 with `Retry-After`.
 
 ### Tab 4: Exclusions & Filters
@@ -64,7 +65,7 @@ The WordPress plugin provides an intuitive, tabbed settings interface covering a
 ### Tab 5: Analytics & DevTools HUD
 * **In-Browser DevTools HUD**: Configure visibility for `Logged-In Administrators Only`, `Everyone`, or `Disabled`. Toggle anytime with `Ctrl+Shift+F`.
 * **Heatmap Isolation**: Pauses Hotjar, Microsoft Clarity, and FullStory during background prerendering.
-* **Analytics Exporters**: Built-in support for Google Analytics 4, Datadog RUM, Sentry Breadcrumbs, or custom Beacon URLs.
+* **Analytics Exporters**: Built-in support for Google Analytics 4, Datadog RUM, Sentry Breadcrumbs, OpenTelemetry (`otel`), or custom Beacon URLs.
 
 ### Tab 6: System Diagnostics
 * Displays live environment status: PHP version, WordPress version, HTTPS / SSL status, WooCommerce status, and detected caching plugins (WP Rocket, LiteSpeed Cache, W3 Total Cache, WP Super Cache, Autoptimize).
@@ -102,7 +103,7 @@ function enqueue_flash_page_script() {
 
     $script_url = get_stylesheet_directory_uri() . '/js/flashpage.min.js';
 
-    wp_enqueue_script('flash-page', $script_url, array(), '1.3.0', true);
+    wp_enqueue_script('flash-page', $script_url, array(), '1.4.0', true);
 
     // Provide inline configuration
     $config = array(

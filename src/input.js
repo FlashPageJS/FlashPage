@@ -61,6 +61,7 @@ export function setupEventListeners(signal, onPreloadRequest, onToggleHUD) {
     // Monitor battery changes asynchronously if supported
     if (typeof navigator !== 'undefined' && 'getBattery' in navigator && typeof navigator.getBattery === 'function') {
         navigator.getBattery().then(bat => {
+            if (signal && signal.aborted) return
             setCachedBattery(bat)
             bat.addEventListener('levelchange', () => { setCachedBattery(bat) }, { signal })
             bat.addEventListener('chargingchange', () => { setCachedBattery(bat) }, { signal })
@@ -85,7 +86,8 @@ export function setupEventListeners(signal, onPreloadRequest, onToggleHUD) {
         const anchor = findAnchorFromEvent(event)
         if (isPreloadable(anchor)) {
             const href = getAnchorHref(anchor)
-            const prio = (anchor && anchor.dataset && anchor.dataset.flashPriority) || 'high'
+            const rawPrio = anchor && anchor.dataset && anchor.dataset.flashPriority
+            const prio = ['high', 'low', 'auto'].includes(rawPrio) ? rawPrio : 'high'
             if (href) onPreloadRequest(href, prio)
         }
     }, { capture: true, passive: true, signal })
@@ -130,7 +132,8 @@ export function setupEventListeners(signal, onPreloadRequest, onToggleHUD) {
 
             _hoverTimer = setTimeout(() => {
                 const href = getAnchorHref(anchor)
-                const prio = (anchor && anchor.dataset && anchor.dataset.flashPriority) || 'high'
+                const rawPrio = anchor && anchor.dataset && anchor.dataset.flashPriority
+                const prio = ['high', 'low', 'auto'].includes(rawPrio) ? rawPrio : 'high'
                 if (href) onPreloadRequest(href, prio)
                 _hoverTimer = null
             }, delay)

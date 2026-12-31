@@ -32,6 +32,8 @@ export const DEFAULT_CONFIG = {
     crossOriginProxy: false,
     markovPersistence: 'session', // 'session' | 'indexeddb' | 'memory'
     serviceWorker: false,
+    markovSeeds: null,
+    modulepreload: false,
 }
 
 let _config = { ...DEFAULT_CONFIG }
@@ -206,10 +208,43 @@ export function parseDatasetConfig(targetDataset) {
     if ('flashServiceWorker' in d) parsed.serviceWorker = true
     if ('flashNoServiceWorker' in d) parsed.serviceWorker = false
 
+    // 24. Server-Seeded Markov Priors (JSON object string or same-origin URL)
+    if ('flashMarkovSeeds' in d && d.flashMarkovSeeds) {
+        const rawSeeds = String(d.flashMarkovSeeds).trim()
+        if (rawSeeds.startsWith('{')) {
+            try {
+                const obj = JSON.parse(rawSeeds)
+                if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                    parsed.markovSeeds = obj
+                }
+            } catch {}
+        } else {
+            try {
+                const loc = typeof location !== 'undefined' ? location : null
+                const seedUrl = new URL(rawSeeds, loc ? loc.href : undefined)
+                if (['http:', 'https:'].includes(seedUrl.protocol)) {
+                    if ((!loc || seedUrl.origin === loc.origin) && !(loc && loc.protocol === 'https:' && seedUrl.protocol === 'http:')) {
+                        parsed.markovSeeds = seedUrl.href
+                    }
+                }
+            } catch {}
+        }
+    }
+
+    // 25. Subresource ES Module Preload Warming
+    if ('flashModulepreload' in d) parsed.modulepreload = true
+    if ('flashNoModulepreload' in d) parsed.modulepreload = false
+
     return parsed
 }
 
 export function isEnvironmentEligible() {
+    // 0. Offline check
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        logDebug('Device offline. Preloading suspended.')
+        return false
+    }
+
     // 1. Server Backpressure check
     if (!isServerHealthy()) {
         logDebug('Server backpressure active. Preloading suspended.')

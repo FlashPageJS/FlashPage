@@ -1,6 +1,29 @@
 Flash Page Changelog
 ====================
 
+Version 1.4.0 (December 31, 2026)
+-----------------------------------
+
+Added:
+- Server-Seeded Markov Priors (markovSeeds & seedMarkovModel): Eliminates cold-start prediction lag for first-time visitors by seeding 1st-order and 2nd-order Markov transition priors from an inline JSON object or same-origin JSON endpoint, merging non-destructively with local user history and sanitizing against prototype pollution.
+- Subresource ES Module Warming (modulepreload & extractModulePreloads): Extracts and pre-warms <link rel="modulepreload"> and <script type="module" src="..."> entrypoints from prefetched HTML (capped at 4 modules per page with self-exclusion and mixed-content protection).
+- WordPress & WooCommerce v1.4.0 Admin Parity: Exposed crossOriginProxy, markovPersistence, markovSeeds, serviceWorker, modulepreload, and otel analytics in WordPress Settings, and added root-scope /flashpage.sw.js serving via template_redirect.
+- Service Worker Package Subpath Exports: Added "./sw" and "./sw.min" exports in package.json for clean bundler resolution of flashpage.sw.js and flashpage.sw.min.js.
+- Master Parameters Matrix Expansion: Expanded Master Parameters Matrix from 31 to 33 parameters (markovSeeds, modulepreload) with full test suite and worst-condition audit coverage.
+
+Changed:
+- Shopify Theme App Extension v1.4.0 Parity: Added modulepreload, markov_seeds, allow_query_string, and allow_external_links settings to integrations/shopify/blocks/flash-page.liquid (25/25 OS 2.0 schema slots) and synchronized minified assets.
+- Live Visual Test Workbench & Documentation: Updated test/live-test.html with interactive controls for all 33 Master Parameters (including cfg-markov-seeds and cfg-modulepreload), expanded liveServerHttpAudit.js to 46 checks, and updated docs/configuration-reference.md, docs/api-reference.md, docs/advanced/markov-ai-prediction.md, docs/frameworks/wordpress-woocommerce.md, and README.md.
+- TypeScript & Framework Parity: Added markovSeeds, modulepreload, seedMarkovModel, and extractModulePreloads to flashpage.d.ts, flashpage.lite.d.ts, window.flashPage, and useFlashPage().
+
+Security:
+- Server-Seeded Markov Bounds: Prevented oversized markovSeeds payloads from evicting existing user-observed transitions, capped matrix key lengths at 512 characters, capped remote seed fetches at 128 KB (same-origin only), and capped WordPress markov_seeds_json input at 64 KB.
+- ES Module URI Scheme Isolation: Added isSafeAssetUrl() validation in extractModulePreloads() and extractSubresources() to strip dangerous schemes (javascript:, data:, vbscript:, file:) and leading backslashes.
+- Auth, Userinfo & Offline Hardening: Blocked /login, /signin, /oauth, /sso, /reset-password, and /forgot-password across runtime guards, Speculation Rules (same-origin and cross-origin), and Service Worker cache; rejected userinfo @ credential-phishing URLs; and added navigator.onLine === false offline suspension.
+- Runtime Reliability & Edge-Case Fixes: Added canonical URL deduplication for relative/absolute preload() calls, try/catch isolation around onPreload and onMetric callbacks, res.ok verification before subresource parsing, modulepreload CDN origin extraction in extractExternalOrigins(), Service Worker registration in Lite edition, AbortSignal cancellation for Markov idle callbacks and getBattery(), and data-flash-priority validation.
+- Permissive Parameter Combination Audits: Expanded test/securityTests.js to 28 sections and test/worstConditionAudit.js to 131 assertions (all passing with 0 failures).
+- Addon Deep Runtime Verification: Added test/addonRuntimeTests.js and PHP runtime assertions verifying Cloudflare Worker HTMLRewriter injection, Vercel/Next.js Edge dynamic profiles, Shopify OS 2.0 App Embed inline filter rules, and WordPress plugin sanitization/bounds.
+
 Version 1.3.0 (December 7, 2026)
 -----------------------------------
 

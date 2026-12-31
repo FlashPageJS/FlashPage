@@ -1,4 +1,4 @@
-/*! Flash Page Lite v1.3.0 | GPL-3.0-or-later */
+/*! Flash Page Lite v1.4.0 | GPL-3.0-or-later */
 
 const DEFAULT_CONFIG = {
     intensity: 65,
@@ -32,6 +32,8 @@ const DEFAULT_CONFIG = {
     crossOriginProxy: false,
     markovPersistence: 'session', // 'session' | 'indexeddb' | 'memory'
     serviceWorker: false,
+    markovSeeds: null,
+    modulepreload: false,
 }
 
 let _config = { ...DEFAULT_CONFIG }
@@ -206,10 +208,43 @@ function parseDatasetConfig(targetDataset) {
     if ('flashServiceWorker' in d) parsed.serviceWorker = true
     if ('flashNoServiceWorker' in d) parsed.serviceWorker = false
 
+    // 24. Server-Seeded Markov Priors (JSON object string or same-origin URL)
+    if ('flashMarkovSeeds' in d && d.flashMarkovSeeds) {
+        const rawSeeds = String(d.flashMarkovSeeds).trim()
+        if (rawSeeds.startsWith('{')) {
+            try {
+                const obj = JSON.parse(rawSeeds)
+                if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                    parsed.markovSeeds = obj
+                }
+            } catch {}
+        } else {
+            try {
+                const loc = typeof location !== 'undefined' ? location : null
+                const seedUrl = new URL(rawSeeds, loc ? loc.href : undefined)
+                if (['http:', 'https:'].includes(seedUrl.protocol)) {
+                    if ((!loc || seedUrl.origin === loc.origin) && !(loc && loc.protocol === 'https:' && seedUrl.protocol === 'http:')) {
+                        parsed.markovSeeds = seedUrl.href
+                    }
+                }
+            } catch {}
+        }
+    }
+
+    // 25. Subresource ES Module Preload Warming
+    if ('flashModulepreload' in d) parsed.modulepreload = true
+    if ('flashNoModulepreload' in d) parsed.modulepreload = false
+
     return parsed
 }
 
 function isEnvironmentEligible() {
+    // 0. Offline check
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        logDebug('Device offline. Preloading suspended.')
+        return false
+    }
+
     // 1. Server Backpressure check
     if (!isServerHealthy()) {
         logDebug('Server backpressure active. Preloading suspended.')
@@ -298,8 +333,9 @@ function isUrlPreloadable(url, config = getConfig(), anchor = null) {
         return false
     }
 
-    // Protocol check
+    // Protocol check & userinfo credential-phishing guard
     if (!['http:', 'https:'].includes(urlObj.protocol)) return false
+    if (urlObj.username || urlObj.password) return false
     if (loc && urlObj.protocol === 'http:' && loc.protocol === 'https:') return false
 
     // Reject preloading the exact current page
@@ -336,9 +372,9 @@ function isUrlPreloadable(url, config = getConfig(), anchor = null) {
         return false
     }
 
-    // Action path check (sensitive endpoints) with multi-pass decoding
+    // Action & Auth path check (sensitive endpoints, login/logout, OAuth/SSO, destructive routes) with multi-pass decoding
     const path = safeDecodeURI(urlObj.pathname).toLowerCase()
-    if (/(^|\/)(logout|signout|sign-out|log-out|delete|destroy|remove|admin|wp-admin|wp-login)(\/|$|\.)/i.test(path)) {
+    if (/(^|\/)(login|signin|sign-in|log-in|logout|signout|sign-out|log-out|oauth|sso|reset-password|forgot-password|delete|destroy|remove|admin|wp-admin|wp-login)(\/|$|\.)/i.test(path)) {
         return false
     }
 
@@ -542,6 +578,45 @@ function setupEngine() {
     return _speculationMode
 }
 
+function buildExcludedSelectorList(config) {
+    return [
+        '[data-no-flash]',
+        '[data-no-instant]',
+        '[download]',
+        '[target="_blank"]',
+        '[rel~="nofollow"]',
+        '[data-method]',
+        '[data-turbo-method]',
+        '[hx-post]',
+        '[hx-delete]',
+        '[hx-put]',
+        '[hx-patch]',
+        '[href*="/login"]',
+        '[href*="/signin"]',
+        '[href*="/oauth"]',
+        '[href*="/sso"]',
+        '[href*="/logout"]',
+        '[href*="/signout"]',
+        '[href*="/delete"]',
+        '[href*="/destroy"]',
+        '[href*="/remove"]',
+        '[href*="action=delete"]',
+        '[href*="action=logout"]',
+        '[href*="do=delete"]',
+        '[href*="do=logout"]',
+        ...(config.cartSafeguards ? [
+            '[href*="/cart"]',
+            '[href*="/checkout"]',
+            '[href*="/basket"]',
+            '[href*="/my-account"]',
+            '[href*="add-to-cart="]',
+            '[data-cart-action]',
+            '[data-add-to-cart]',
+            '.add_to_cart_button',
+        ] : [])
+    ].join(', ')
+}
+
 function setupDocumentSpeculationRules() {
     try {
         const config = getConfig()
@@ -558,6 +633,7 @@ function setupDocumentSpeculationRules() {
         const eagerness = config.intensity === 'mousedown' || config.intensity === 'mousedown-only'
             ? 'conservative'
             : 'moderate'
+        const excludedSelectors = buildExcludedSelectorList(config)
 
         const rulesList = [
             {
@@ -568,38 +644,7 @@ function setupDocumentSpeculationRules() {
                         ...(config.whitelist ? [{ selector_matches: '[data-flash], [data-instant]' }] : []),
                         {
                             not: {
-                                selector_matches: [
-                                    '[data-no-flash]',
-                                    '[data-no-instant]',
-                                    '[download]',
-                                    '[target="_blank"]',
-                                    '[rel~="nofollow"]',
-                                    '[data-method]',
-                                    '[data-turbo-method]',
-                                    '[hx-post]',
-                                    '[hx-delete]',
-                                    '[hx-put]',
-                                    '[hx-patch]',
-                                    '[href*="/logout"]',
-                                    '[href*="/signout"]',
-                                    '[href*="/delete"]',
-                                    '[href*="/destroy"]',
-                                    '[href*="/remove"]',
-                                    '[href*="action=delete"]',
-                                    '[href*="action=logout"]',
-                                    '[href*="do=delete"]',
-                                    '[href*="do=logout"]',
-                                    ...(config.cartSafeguards ? [
-                                        '[href*="/cart"]',
-                                        '[href*="/checkout"]',
-                                        '[href*="/basket"]',
-                                        '[href*="/my-account"]',
-                                        '[href*="add-to-cart="]',
-                                        '[data-cart-action]',
-                                        '[data-add-to-cart]',
-                                        '.add_to_cart_button',
-                                    ] : [])
-                                ].join(', ')
+                                selector_matches: excludedSelectors
                             }
                         }
                     ]
@@ -617,25 +662,7 @@ function setupDocumentSpeculationRules() {
                         ...(config.whitelist ? [{ selector_matches: '[data-flash], [data-instant]' }] : []),
                         {
                             not: {
-                                selector_matches: [
-                                    '[data-no-flash]',
-                                    '[data-no-instant]',
-                                    '[download]',
-                                    '[rel~="nofollow"]',
-                                    '[data-method]',
-                                    '[data-turbo-method]',
-                                    '[hx-post]',
-                                    '[hx-delete]',
-                                    '[hx-put]',
-                                    '[hx-patch]',
-                                    ...(config.cartSafeguards ? [
-                                        '[href*="/cart"]',
-                                        '[href*="/checkout"]',
-                                        '[href*="/basket"]',
-                                        '[href*="add-to-cart="]',
-                                        '.add_to_cart_button',
-                                    ] : [])
-                                ].join(', ')
+                                selector_matches: excludedSelectors
                             }
                         }
                     ]
@@ -830,15 +857,26 @@ function notifyListeners() {
     })
 }
 
+function normalizePreloadUrl(url) {
+    if (!url || typeof url !== 'string') return url
+    try {
+        const loc = typeof location !== 'undefined' ? location.href : undefined
+        return loc ? new URL(url, loc).href : url
+    } catch {
+        return url
+    }
+}
+
 function hasPreloaded(url) {
-    return _preloadedUrls.has(url)
+    return _preloadedUrls.has(normalizePreloadUrl(url))
 }
 
 function enqueuePrefetch(url, priority = 'auto', onSubresources) {
-    _preloadedUrls.add(url)
+    const normalizedUrl = normalizePreloadUrl(url)
+    _preloadedUrls.add(normalizedUrl)
     const config = getConfig()
     const weight = getPriorityWeight(priority)
-    const item = { url, priority, onSubresources, weight, timestamp: Date.now() }
+    const item = { url: normalizedUrl, priority, onSubresources, weight, timestamp: Date.now() }
 
     if (config.priorityQueue) {
         // Insert before the first item with less-or-equal weight (priority order + LIFO within tier)
@@ -889,7 +927,7 @@ async function executePreload(url, priority, onSubresources) {
         let responseText = null
 
         if (typeof config.onPreload === 'function') {
-            config.onPreload(url, mode)
+            try { config.onPreload(url, mode) } catch {}
         }
 
         if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
@@ -906,12 +944,12 @@ async function executePreload(url, priority, onSubresources) {
             await preloadUsingLink(url, priority)
         } else if (mode === 'fetch') {
             const res = await preloadUsingFetch(url)
-            if (res && res.text) {
+            if (res && res.ok && typeof res.text === 'function') {
                 responseText = await res.text()
             }
         }
 
-        if (config.subresources && responseText && typeof onSubresources === 'function') {
+        if ((config.subresources || config.modulepreload) && responseText && typeof onSubresources === 'function') {
             onSubresources(responseText)
         }
     } catch (err) {
@@ -977,6 +1015,7 @@ function setupEventListeners(signal, onPreloadRequest, onToggleHUD) {
     // Monitor battery changes asynchronously if supported
     if (typeof navigator !== 'undefined' && 'getBattery' in navigator && typeof navigator.getBattery === 'function') {
         navigator.getBattery().then(bat => {
+            if (signal && signal.aborted) return
             setCachedBattery(bat)
             bat.addEventListener('levelchange', () => { setCachedBattery(bat) }, { signal })
             bat.addEventListener('chargingchange', () => { setCachedBattery(bat) }, { signal })
@@ -1001,7 +1040,8 @@ function setupEventListeners(signal, onPreloadRequest, onToggleHUD) {
         const anchor = findAnchorFromEvent(event)
         if (isPreloadable(anchor)) {
             const href = getAnchorHref(anchor)
-            const prio = (anchor && anchor.dataset && anchor.dataset.flashPriority) || 'high'
+            const rawPrio = anchor && anchor.dataset && anchor.dataset.flashPriority
+            const prio = ['high', 'low', 'auto'].includes(rawPrio) ? rawPrio : 'high'
             if (href) onPreloadRequest(href, prio)
         }
     }, { capture: true, passive: true, signal })
@@ -1046,7 +1086,8 @@ function setupEventListeners(signal, onPreloadRequest, onToggleHUD) {
 
             _hoverTimer = setTimeout(() => {
                 const href = getAnchorHref(anchor)
-                const prio = (anchor && anchor.dataset && anchor.dataset.flashPriority) || 'high'
+                const rawPrio = anchor && anchor.dataset && anchor.dataset.flashPriority
+                const prio = ['high', 'low', 'auto'].includes(rawPrio) ? rawPrio : 'high'
                 if (href) onPreloadRequest(href, prio)
                 _hoverTimer = null
             }, delay)
@@ -1263,7 +1304,7 @@ function initTelemetry() {
 
             const config = getConfig()
             if (typeof config.onMetric === 'function') {
-                config.onMetric(metric)
+                try { config.onMetric(metric) } catch {}
             }
 
             dispatchExporters(metric, config)
@@ -1368,6 +1409,30 @@ function recordInitiatedPreload(url) {
     } catch {}
 }
 
+async function registerServiceWorker(swPath = '/flashpage.sw.js', options = {}) {
+    if (typeof window === 'undefined' || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+        return null
+    }
+
+    if (!swPath || typeof swPath !== 'string') return null
+    const stripped = swPath.trim().toLowerCase().replace(/[\x00-\x20\s]/g, '')
+    if (stripped.startsWith('javascript:') || stripped.startsWith('data:') || stripped.startsWith('vbscript:')) {
+        return null
+    }
+
+    try {
+        const registration = await navigator.serviceWorker.register(swPath, {
+            scope: options.scope || '/',
+            ...options
+        })
+        logDebug('Service Worker registered successfully with scope:', registration.scope)
+        return registration
+    } catch (err) {
+        logDebug('Service Worker registration failed:', err)
+        return null
+    }
+}
+
 let _isInitialized = false
 let _abortController = null
 
@@ -1405,6 +1470,11 @@ export function init(customConfig = {}) {
     setupEventListeners(signal, onPreloadRequest)
     setupViewportAndDynamicObserver(signal, onPreloadRequest)
     initTelemetry()
+
+    const config = getConfig()
+    if (config.serviceWorker) {
+        registerServiceWorker('/flashpage.sw.js')
+    }
 
     window.flashPage = {
         init,

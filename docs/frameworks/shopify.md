@@ -17,7 +17,11 @@ The recommended, zero-code method to install Flash Page in Shopify is using the 
 2. Click **Customize** on the active theme.
 3. In the left navigation, select **App Embeds** (third icon down).
 4. Toggle **Flash Page Speed** to **On**.
-5. Configure your preferred settings (Intensity, Prerender vs Prefetch, Cart Safeguards, Markov AI, DevTools HUD).
+5. Configure your preferred settings across all **25 Shopify OS 2.0 schema controls**:
+   * **Engine & Scoping:** Edition (`full`/`lite`), Intensity (`65`, `120`, `300`, `mousedown`, `mousedown-only`, `intent-cone`, `viewport`, `viewport-all`), Speculation Mode (`prerender`, `prefetch`, `no`), Max Concurrent (`1-6`), Delay on Hover, Query Strings, and External Links.
+   * **E-Commerce Safeguards:** Cart & Checkout Protection, Priority Queue, and Custom Exclusions.
+   * **Intelligence & Subresources:** Markov AI (`session`, `indexeddb`, `memory`), Server-Seeded Markov Priors (`markov_seeds`), Subresource CSS/Font Warming, ES Module Warming (`modulepreload`), CDN Preconnect 2.0, Cross-Origin Privacy Proxy, and Service Worker Companion.
+   * **Observability & HUD:** Heatmap Isolation, Telemetry Exporter (`ga4`, `datadog`, `sentry`, `otel`), Beacon URL, Admin-only DevTools HUD, and Debug logging.
 6. Click **Save**.
 
 ### Why This Follows All Shopify Rules:
@@ -34,7 +38,7 @@ In your Shopify Admin, navigate to **Online Store -> Themes -> Actions -> Edit C
 
 ```liquid
 {% comment %}
-  Flash Page v1.3.0 - Enterprise Speculative Prefetching
+  Flash Page v1.4.0 - Enterprise Speculative Prefetching
 {% endcomment %}
 
 <!-- Flash Page Script with Theme Configuration -->

@@ -31,12 +31,12 @@ Whenever an active user interaction occurs (e.g. cursor moves over an anchor or 
 
 By default, Flash Page caps simultaneous in-flight speculative requests to `maxConcurrent: 3`. When `adaptiveConcurrency: true` is enabled, Flash Page actively inspects the browser's **Network Information API** (`navigator.connection`) and dynamically adjusts concurrency limits:
 
-| Effective Connection Type | Round-Trip Time (RTT) | Downlink Bandwidth | Dynamic Concurrency Limit |
+| Connection Profile | Round-Trip Time (RTT) | Downlink Bandwidth | Dynamic Concurrency Limit |
 | :--- | :---: | :---: | :---: |
-| **High-Speed Fiber / 5G / 4G** | `< 100ms` | `> 5.0 Mbps` | **6 Connections** |
-| **Standard 4G** | `100ms - 250ms` | `2.0 - 5.0 Mbps` | **4 Connections** |
-| **3G / Moderate Mobile** | `250ms - 500ms` | `0.5 - 2.0 Mbps` | **2 Connections** |
-| **Slow 2G / Poor Signal** | `> 500ms` | `< 0.5 Mbps` | **Halted (0 Connections)** |
+| **Fast (Fiber / 5G / Fast 4G)** | `> 0ms` and `< 50ms` | `>= 10 Mbps` | `min(6, max(maxConcurrent, maxConcurrent * 2))` |
+| **Moderate (Standard 4G / 3G)** | `50ms - 250ms` | `1.5 - 10 Mbps` | `maxConcurrent` (default `3`) |
+| **Slow / High Latency** | `> 250ms` | `< 1.5 Mbps` | `1` Connection |
+| **2G / Save-Data / Offline** | Any | `effectiveType` includes `2g` | **Halted** (via `isEnvironmentEligible()`) |
 
 ```javascript
 import { init } from 'flash-page'
@@ -66,3 +66,14 @@ Flash Page immediately establishes early socket handshakes by injecting:
 1. **Protocol Isolation**: Only `http:` and `https:` origins are accepted. Potentially malicious schemes (`javascript:`, `data:`, `file:`) are strictly rejected.
 2. **Connection Cap**: Preconnected origins are capped at **20 unique origins** per page to prevent browser socket exhaustion and ephemeral port exhaustion.
 3. **Deduplication**: Active origins are cached in an internal Set so duplicate tags are never appended.
+
+---
+
+## 4. ES Module Warming (`modulepreload`)
+
+Modern Vite, Next.js, Astro, and Shopify Hydrogen storefronts rely on ES module entrypoints for hydration. When `modulepreload: true` is enabled:
+
+1. **Discovery (`extractModulePreloads`):** Flash Page scans the first 256 KB (`<head>`) of prefetched HTML for `<link rel="modulepreload" href="...">` and `<script type="module" src="...">`.
+2. **Self-Exclusion:** Automatically skips Flash Page's own script bundles (`flashpage*.js`).
+3. **Safety & Bounds:** Strips dangerous URI schemes (`javascript:`, `data:`, `vbscript:`, `file:`), blocks mixed-content `http:` loads on `https:` pages, and caps warming at **4 modules per page**.
+4. **Prioritized Fetching:** Warms same-origin modules with `mode: 'cors'`, `credentials: 'same-origin'`, and `priority: 'low'`, and passes external module CDN origins to `preconnectOrigins()` when `preconnectCdn: true`.

@@ -484,7 +484,7 @@
     <!-- Column 1: Configuration Form -->
     <div class="card">
       <h2>
-        <span>⚙️ Live Configuration Dashboard (All 31 Master Parameters)</span>
+        <span>⚙️ Live Configuration Dashboard (All 33 Master Parameters)</span>
         <button id="btn-apply-config" class="primary" style="padding:4px 10px;font-size:11px;">Apply Settings</button>
       </h2>
       <div class="form-grid">
@@ -543,6 +543,10 @@
         <label style="grid-column: span 2;">
           Beacon Telemetry URL:
           <input type="text" id="cfg-beacon-url" placeholder="e.g. /api/telemetry-beacon">
+        </label>
+        <label style="grid-column: span 2;">
+          Server-Seeded Markov Priors (JSON or URL):
+          <input type="text" id="cfg-markov-seeds" placeholder='e.g. {"/":{"/test-page-1.html":10}} or /markov-seeds.json'>
         </label>
       </div>
 
@@ -603,6 +607,9 @@
         </label>
         <label class="checkbox-label">
           <input type="checkbox" id="cfg-service-worker"> Service Worker Cache
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" id="cfg-modulepreload"> Modulepreload Warming
         </label>
       </div>
     </div>
@@ -1177,7 +1184,7 @@
     lastT = now
   })
 
-  // Configuration Form Apply (All 31 Master Parameters)
+  // Configuration Form Apply (All 33 Master Parameters)
   document.getElementById('btn-apply-config').onclick = () => {
     const intensityVal = document.getElementById('cfg-intensity').value
     const parsedIntensity = isNaN(parseInt(intensityVal)) ? intensityVal : parseInt(intensityVal)
@@ -1192,6 +1199,15 @@
     const nonceVal = (document.getElementById('cfg-nonce').value || '').trim()
     const analyticsVal = document.getElementById('cfg-analytics').value || null
     const beaconVal = (document.getElementById('cfg-beacon-url').value || '').trim() || null
+    const rawSeedsVal = (document.getElementById('cfg-markov-seeds').value || '').trim()
+    let markovSeedsVal = null
+    if (rawSeedsVal) {
+      if (rawSeedsVal.startsWith('{')) {
+        try { markovSeedsVal = JSON.parse(rawSeedsVal) } catch {}
+      } else {
+        markovSeedsVal = rawSeedsVal
+      }
+    }
 
     const newConfig = {
       intensity: parsedIntensity,
@@ -1216,7 +1232,9 @@
       isolateHeatmaps: document.getElementById('cfg-isolate-heatmaps').checked,
       crossOriginProxy: document.getElementById('cfg-cross-origin-proxy').checked,
       serviceWorker: document.getElementById('cfg-service-worker').checked,
+      modulepreload: document.getElementById('cfg-modulepreload').checked,
       markovPersistence: document.getElementById('cfg-markov-persistence').value,
+      markovSeeds: markovSeedsVal,
       nonce: nonceVal || null,
       analytics: analyticsVal,
       beaconUrl: beaconVal,

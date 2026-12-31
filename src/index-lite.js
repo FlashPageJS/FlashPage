@@ -27,6 +27,7 @@ import {
 import { setupEventListeners, resetInputState } from './input.js'
 import { setupViewportAndDynamicObserver, resetViewportObservers } from './viewport.js'
 import { initTelemetry, recordInitiatedPreload, getMetrics, resetTelemetry } from './telemetry.js'
+import { registerServiceWorker } from './sw-register.js'
 
 let _isInitialized = false
 let _abortController = null
@@ -65,6 +66,11 @@ export function init(customConfig = {}) {
     setupEventListeners(signal, onPreloadRequest)
     setupViewportAndDynamicObserver(signal, onPreloadRequest)
     initTelemetry()
+
+    const config = getConfig()
+    if (config.serviceWorker) {
+        registerServiceWorker('/flashpage.sw.js')
+    }
 
     window.flashPage = {
         init,

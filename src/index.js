@@ -29,9 +29,9 @@ import {
 } from './queue.js'
 import { setupEventListeners, resetInputState } from './input.js'
 import { setupViewportAndDynamicObserver, resetViewportObservers } from './viewport.js'
-import { initMarkovModel, recordTransition, recordTransition2, predictNextLink } from './markov.js'
+import { initMarkovModel, recordTransition, recordTransition2, predictNextLink, seedMarkovModel } from './markov.js'
 import { registerServiceWorker } from './sw-register.js'
-import { extractSubresources, prewarmSubresources, resetSubresources, extractExternalOrigins, preconnectOrigins } from './subresources.js'
+import { extractSubresources, extractModulePreloads, prewarmSubresources, resetSubresources, extractExternalOrigins, preconnectOrigins } from './subresources.js'
 import { toggleHUD, updateHUD, highlightPreloadedAnchor, resetHUD } from './hud.js'
 import { initTelemetry, recordInitiatedPreload, getMetrics, resetTelemetry } from './telemetry.js'
 import { useFlashPage, vFlash, useFlash, flashAction, setupAstroTransitions, createFlashLink, FlashLink } from './framework-utils.js'
@@ -53,11 +53,13 @@ export {
     setConfig,
     resetConfig,
     extractSubresources,
+    extractModulePreloads,
     extractExternalOrigins,
     preconnectOrigins,
     recordTransition,
     recordTransition2,
     predictNextLink,
+    seedMarkovModel,
     registerServiceWorker,
     toggleHUD,
     getMetrics,
@@ -112,7 +114,7 @@ export function init(customConfig = {}) {
     setupEventListeners(signal, onPreloadRequest, toggleHUD)
     setupViewportAndDynamicObserver(signal, onPreloadRequest)
     initTelemetry()
-    initMarkovModel(onPreloadRequest)
+    initMarkovModel(onPreloadRequest, signal)
 
     onQueueChange(() => updateHUD())
 
@@ -135,8 +137,10 @@ export function init(customConfig = {}) {
         recordTransition,
         recordTransition2,
         predictNextLink,
+        seedMarkovModel,
         registerServiceWorker,
         preconnectOrigins,
+        extractModulePreloads,
         isPreloadable,
         isUrlPreloadable,
         isServerHealthy,

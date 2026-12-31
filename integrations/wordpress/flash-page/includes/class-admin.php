@@ -98,9 +98,21 @@ class Flash_Page_Admin {
         $output['priority_queue'] = !empty($input['priority_queue']) ? 1 : 0;
         $output['preconnect_cdn'] = !empty($input['preconnect_cdn']) ? 1 : 0;
         $output['subresources'] = !empty($input['subresources']) ? 1 : 0;
+        $output['modulepreload'] = !empty($input['modulepreload']) ? 1 : 0;
         $output['adaptive_concurrency'] = !empty($input['adaptive_concurrency']) ? 1 : 0;
         $output['max_concurrent'] = isset($input['max_concurrent']) ? max(1, min(6, absint($input['max_concurrent']))) : 3;
         $output['markov'] = !empty($input['markov']) ? 1 : 0;
+        $allowed_persistence = array('session', 'indexeddb', 'memory');
+        $output['markov_persistence'] = (isset($input['markov_persistence']) && in_array($input['markov_persistence'], $allowed_persistence, true)) ? $input['markov_persistence'] : 'session';
+        $output['markov_seeds_json'] = '';
+        if (!empty($input['markov_seeds_json']) && strlen($input['markov_seeds_json']) <= 65536) {
+            $decoded = json_decode(wp_unslash($input['markov_seeds_json']), true);
+            if (is_array($decoded)) {
+                $output['markov_seeds_json'] = wp_json_encode($decoded);
+            }
+        }
+        $output['cross_origin_proxy'] = !empty($input['cross_origin_proxy']) ? 1 : 0;
+        $output['service_worker'] = !empty($input['service_worker']) ? 1 : 0;
         $output['backpressure'] = !empty($input['backpressure']) ? 1 : 0;
         $output['respect_data_saver'] = !empty($input['respect_data_saver']) ? 1 : 0;
         $output['respect_battery'] = !empty($input['respect_battery']) ? 1 : 0;
@@ -432,6 +444,10 @@ class Flash_Page_Admin {
                                 <label>
                                     <input type="checkbox" name="flash_page_settings[subresources]" value="1" <?php checked($options['subresources'], 1); ?>>
                                     <?php esc_html_e('Extract and pre-warm stylesheet and font subresources', 'flash-page'); ?>
+                                </label><br>
+                                <label>
+                                    <input type="checkbox" name="flash_page_settings[modulepreload]" value="1" <?php checked($options['modulepreload'], 1); ?>>
+                                    <?php esc_html_e('Pre-warm ES module entrypoints (rel="modulepreload" and type="module")', 'flash-page'); ?>
                                 </label>
                             </td>
                         </tr>
@@ -457,6 +473,33 @@ class Flash_Page_Admin {
                                 <label>
                                     <input type="checkbox" name="flash_page_settings[markov]" value="1" <?php checked($options['markov'], 1); ?>>
                                     <?php esc_html_e('Enable Markov AI Trajectory (Predicts and warms high-probability destinations during idle time)', 'flash-page'); ?>
+                                </label>
+                                <div style="margin-top:8px;">
+                                    <label>
+                                        <?php esc_html_e('Persistence Backend:', 'flash-page'); ?>
+                                        <select name="flash_page_settings[markov_persistence]">
+                                            <option value="session" <?php selected($options['markov_persistence'], 'session'); ?>><?php esc_html_e('Session (localStorage)', 'flash-page'); ?></option>
+                                            <option value="indexeddb" <?php selected($options['markov_persistence'], 'indexeddb'); ?>><?php esc_html_e('IndexedDB (Cross-Session Persistent)', 'flash-page'); ?></option>
+                                            <option value="memory" <?php selected($options['markov_persistence'], 'memory'); ?>><?php esc_html_e('In-Memory Only', 'flash-page'); ?></option>
+                                        </select>
+                                    </label>
+                                </div>
+                                <div style="margin-top:8px;">
+                                    <label for="flash_markov_seeds_json"><?php esc_html_e('Server-Seeded Markov Priors (Optional JSON):', 'flash-page'); ?></label><br>
+                                    <textarea id="flash_markov_seeds_json" name="flash_page_settings[markov_seeds_json]" rows="3" cols="50" class="large-text code" placeholder='{"/":{"\/shop":10,"\/pricing":5}}'><?php echo esc_textarea($options['markov_seeds_json']); ?></textarea>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th scope="row"><?php esc_html_e('Cross-Origin Privacy Proxy & Service Worker', 'flash-page'); ?></th>
+                            <td>
+                                <label>
+                                    <input type="checkbox" name="flash_page_settings[cross_origin_proxy]" value="1" <?php checked($options['cross_origin_proxy'], 1); ?>>
+                                    <?php esc_html_e('Route external prefetches through Chrome anonymous privacy proxy (requires: anonymous-client-ip-when-cross-origin)', 'flash-page'); ?>
+                                </label><br>
+                                <label>
+                                    <input type="checkbox" name="flash_page_settings[service_worker]" value="1" <?php checked($options['service_worker'], 1); ?>>
+                                    <?php esc_html_e('Enable Service Worker Cache Companion (served at /flashpage.sw.js with root scope)', 'flash-page'); ?>
                                 </label>
                             </td>
                         </tr>
@@ -561,6 +604,7 @@ class Flash_Page_Admin {
                                     <option value="ga4" <?php selected($options['analytics'], 'ga4'); ?>><?php esc_html_e('Google Analytics 4 (gtag)', 'flash-page'); ?></option>
                                     <option value="datadog" <?php selected($options['analytics'], 'datadog'); ?>><?php esc_html_e('Datadog RUM (DD_RUM)', 'flash-page'); ?></option>
                                     <option value="sentry" <?php selected($options['analytics'], 'sentry'); ?>><?php esc_html_e('Sentry Breadcrumbs', 'flash-page'); ?></option>
+                                    <option value="otel" <?php selected($options['analytics'], 'otel'); ?>><?php esc_html_e('OpenTelemetry (OTel)', 'flash-page'); ?></option>
                                 </select>
                                 <p class="description"><?php esc_html_e('Automatically dispatch navigation metrics, LCP saved timings, and prerender conversions.', 'flash-page'); ?></p>
                             </td>
@@ -643,6 +687,37 @@ class Flash_Page_Admin {
                                     <?php else : ?>
                                         <span style="color:#64748b;"><?php esc_html_e('Not active', 'flash-page'); ?></span>
                                     <?php endif; ?>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><strong><?php esc_html_e('Service Worker Companion', 'flash-page'); ?></strong></td>
+                                <td>
+                                    <?php if (!empty($options['service_worker'])) : ?>
+                                        <span style="color:#10b981;font-weight:bold;">✔ <?php esc_html_e('Enabled (Served at /flashpage.sw.js with root / scope)', 'flash-page'); ?></span>
+                                    <?php else : ?>
+                                        <span style="color:#64748b;"><?php esc_html_e('Disabled', 'flash-page'); ?></span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><strong><?php esc_html_e('Markov AI & Server Seeds', 'flash-page'); ?></strong></td>
+                                <td>
+                                    <?php if (!empty($options['markov'])) : ?>
+                                        <span style="color:#10b981;font-weight:bold;">✔ <?php echo sprintf(esc_html__('Active (Persistence: %s)', 'flash-page'), esc_html($options['markov_persistence'])); ?></span>
+                                        <?php if (!empty($options['markov_seeds_json'])) : ?>
+                                            &mdash; <span><?php esc_html_e('Server-Seeded Priors Configured', 'flash-page'); ?></span>
+                                        <?php endif; ?>
+                                    <?php else : ?>
+                                        <span style="color:#64748b;"><?php esc_html_e('Disabled', 'flash-page'); ?></span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td><strong><?php esc_html_e('ES Module Warming & Privacy Proxy', 'flash-page'); ?></strong></td>
+                                <td>
+                                    <?php echo !empty($options['modulepreload']) ? esc_html__('Modulepreload: On', 'flash-page') : esc_html__('Modulepreload: Off', 'flash-page'); ?>
+                                    |
+                                    <?php echo !empty($options['cross_origin_proxy']) ? esc_html__('Cross-Origin Proxy: On', 'flash-page') : esc_html__('Cross-Origin Proxy: Off', 'flash-page'); ?>
                                 </td>
                             </tr>
                             <tr>

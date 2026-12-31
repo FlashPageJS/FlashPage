@@ -1,4 +1,4 @@
-/*! Flash Page Lite v1.3.0 - TypeScript Definitions | GPL-3.0-or-later */
+/*! Flash Page Lite v1.4.0 - TypeScript Definitions | GPL-3.0-or-later */
 
 export interface FlashPageConfig {
     /**
@@ -77,6 +77,12 @@ export interface FlashPageConfig {
 
     /** Automatically register Flash Page Service Worker companion (default: false) */
     serviceWorker?: boolean;
+
+    /** Server-seeded Markov navigation priors (default: null) */
+    markovSeeds?: Record<string, Record<string, number>> | string | null;
+
+    /** Whether to pre-warm ES module entrypoints (default: false) */
+    modulepreload?: boolean;
 
     /** Custom filter predicate to allow or deny preloading a specific anchor */
     filter?: (url: URL, element: HTMLAnchorElement) => boolean;

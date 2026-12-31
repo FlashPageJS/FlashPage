@@ -1,4 +1,4 @@
-/*! Flash Page v1.3.0 | GPL-3.0-or-later */
+/*! Flash Page v1.4.0 | GPL-3.0-or-later */
 
 const DEFAULT_CONFIG = {
     intensity: 65,
@@ -32,6 +32,8 @@ const DEFAULT_CONFIG = {
     crossOriginProxy: false,
     markovPersistence: 'session', // 'session' | 'indexeddb' | 'memory'
     serviceWorker: false,
+    markovSeeds: null,
+    modulepreload: false,
 }
 
 let _config = { ...DEFAULT_CONFIG }
@@ -206,10 +208,43 @@ function parseDatasetConfig(targetDataset) {
     if ('flashServiceWorker' in d) parsed.serviceWorker = true
     if ('flashNoServiceWorker' in d) parsed.serviceWorker = false
 
+    // 24. Server-Seeded Markov Priors (JSON object string or same-origin URL)
+    if ('flashMarkovSeeds' in d && d.flashMarkovSeeds) {
+        const rawSeeds = String(d.flashMarkovSeeds).trim()
+        if (rawSeeds.startsWith('{')) {
+            try {
+                const obj = JSON.parse(rawSeeds)
+                if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                    parsed.markovSeeds = obj
+                }
+            } catch {}
+        } else {
+            try {
+                const loc = typeof location !== 'undefined' ? location : null
+                const seedUrl = new URL(rawSeeds, loc ? loc.href : undefined)
+                if (['http:', 'https:'].includes(seedUrl.protocol)) {
+                    if ((!loc || seedUrl.origin === loc.origin) && !(loc && loc.protocol === 'https:' && seedUrl.protocol === 'http:')) {
+                        parsed.markovSeeds = seedUrl.href
+                    }
+                }
+            } catch {}
+        }
+    }
+
+    // 25. Subresource ES Module Preload Warming
+    if ('flashModulepreload' in d) parsed.modulepreload = true
+    if ('flashNoModulepreload' in d) parsed.modulepreload = false
+
     return parsed
 }
 
 function isEnvironmentEligible() {
+    // 0. Offline check
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        logDebug('Device offline. Preloading suspended.')
+        return false
+    }
+
     // 1. Server Backpressure check
     if (!isServerHealthy()) {
         logDebug('Server backpressure active. Preloading suspended.')
@@ -298,8 +333,9 @@ function isUrlPreloadable(url, config = getConfig(), anchor = null) {
         return false
     }
 
-    // Protocol check
+    // Protocol check & userinfo credential-phishing guard
     if (!['http:', 'https:'].includes(urlObj.protocol)) return false
+    if (urlObj.username || urlObj.password) return false
     if (loc && urlObj.protocol === 'http:' && loc.protocol === 'https:') return false
 
     // Reject preloading the exact current page
@@ -336,9 +372,9 @@ function isUrlPreloadable(url, config = getConfig(), anchor = null) {
         return false
     }
 
-    // Action path check (sensitive endpoints) with multi-pass decoding
+    // Action & Auth path check (sensitive endpoints, login/logout, OAuth/SSO, destructive routes) with multi-pass decoding
     const path = safeDecodeURI(urlObj.pathname).toLowerCase()
-    if (/(^|\/)(logout|signout|sign-out|log-out|delete|destroy|remove|admin|wp-admin|wp-login)(\/|$|\.)/i.test(path)) {
+    if (/(^|\/)(login|signin|sign-in|log-in|logout|signout|sign-out|log-out|oauth|sso|reset-password|forgot-password|delete|destroy|remove|admin|wp-admin|wp-login)(\/|$|\.)/i.test(path)) {
         return false
     }
 
@@ -542,6 +578,45 @@ function setupEngine() {
     return _speculationMode
 }
 
+function buildExcludedSelectorList(config) {
+    return [
+        '[data-no-flash]',
+        '[data-no-instant]',
+        '[download]',
+        '[target="_blank"]',
+        '[rel~="nofollow"]',
+        '[data-method]',
+        '[data-turbo-method]',
+        '[hx-post]',
+        '[hx-delete]',
+        '[hx-put]',
+        '[hx-patch]',
+        '[href*="/login"]',
+        '[href*="/signin"]',
+        '[href*="/oauth"]',
+        '[href*="/sso"]',
+        '[href*="/logout"]',
+        '[href*="/signout"]',
+        '[href*="/delete"]',
+        '[href*="/destroy"]',
+        '[href*="/remove"]',
+        '[href*="action=delete"]',
+        '[href*="action=logout"]',
+        '[href*="do=delete"]',
+        '[href*="do=logout"]',
+        ...(config.cartSafeguards ? [
+            '[href*="/cart"]',
+            '[href*="/checkout"]',
+            '[href*="/basket"]',
+            '[href*="/my-account"]',
+            '[href*="add-to-cart="]',
+            '[data-cart-action]',
+            '[data-add-to-cart]',
+            '.add_to_cart_button',
+        ] : [])
+    ].join(', ')
+}
+
 function setupDocumentSpeculationRules() {
     try {
         const config = getConfig()
@@ -558,6 +633,7 @@ function setupDocumentSpeculationRules() {
         const eagerness = config.intensity === 'mousedown' || config.intensity === 'mousedown-only'
             ? 'conservative'
             : 'moderate'
+        const excludedSelectors = buildExcludedSelectorList(config)
 
         const rulesList = [
             {
@@ -568,38 +644,7 @@ function setupDocumentSpeculationRules() {
                         ...(config.whitelist ? [{ selector_matches: '[data-flash], [data-instant]' }] : []),
                         {
                             not: {
-                                selector_matches: [
-                                    '[data-no-flash]',
-                                    '[data-no-instant]',
-                                    '[download]',
-                                    '[target="_blank"]',
-                                    '[rel~="nofollow"]',
-                                    '[data-method]',
-                                    '[data-turbo-method]',
-                                    '[hx-post]',
-                                    '[hx-delete]',
-                                    '[hx-put]',
-                                    '[hx-patch]',
-                                    '[href*="/logout"]',
-                                    '[href*="/signout"]',
-                                    '[href*="/delete"]',
-                                    '[href*="/destroy"]',
-                                    '[href*="/remove"]',
-                                    '[href*="action=delete"]',
-                                    '[href*="action=logout"]',
-                                    '[href*="do=delete"]',
-                                    '[href*="do=logout"]',
-                                    ...(config.cartSafeguards ? [
-                                        '[href*="/cart"]',
-                                        '[href*="/checkout"]',
-                                        '[href*="/basket"]',
-                                        '[href*="/my-account"]',
-                                        '[href*="add-to-cart="]',
-                                        '[data-cart-action]',
-                                        '[data-add-to-cart]',
-                                        '.add_to_cart_button',
-                                    ] : [])
-                                ].join(', ')
+                                selector_matches: excludedSelectors
                             }
                         }
                     ]
@@ -617,25 +662,7 @@ function setupDocumentSpeculationRules() {
                         ...(config.whitelist ? [{ selector_matches: '[data-flash], [data-instant]' }] : []),
                         {
                             not: {
-                                selector_matches: [
-                                    '[data-no-flash]',
-                                    '[data-no-instant]',
-                                    '[download]',
-                                    '[rel~="nofollow"]',
-                                    '[data-method]',
-                                    '[data-turbo-method]',
-                                    '[hx-post]',
-                                    '[hx-delete]',
-                                    '[hx-put]',
-                                    '[hx-patch]',
-                                    ...(config.cartSafeguards ? [
-                                        '[href*="/cart"]',
-                                        '[href*="/checkout"]',
-                                        '[href*="/basket"]',
-                                        '[href*="add-to-cart="]',
-                                        '.add_to_cart_button',
-                                    ] : [])
-                                ].join(', ')
+                                selector_matches: excludedSelectors
                             }
                         }
                     ]
@@ -830,15 +857,26 @@ function notifyListeners() {
     })
 }
 
+function normalizePreloadUrl(url) {
+    if (!url || typeof url !== 'string') return url
+    try {
+        const loc = typeof location !== 'undefined' ? location.href : undefined
+        return loc ? new URL(url, loc).href : url
+    } catch {
+        return url
+    }
+}
+
 function hasPreloaded(url) {
-    return _preloadedUrls.has(url)
+    return _preloadedUrls.has(normalizePreloadUrl(url))
 }
 
 function enqueuePrefetch(url, priority = 'auto', onSubresources) {
-    _preloadedUrls.add(url)
+    const normalizedUrl = normalizePreloadUrl(url)
+    _preloadedUrls.add(normalizedUrl)
     const config = getConfig()
     const weight = getPriorityWeight(priority)
-    const item = { url, priority, onSubresources, weight, timestamp: Date.now() }
+    const item = { url: normalizedUrl, priority, onSubresources, weight, timestamp: Date.now() }
 
     if (config.priorityQueue) {
         // Insert before the first item with less-or-equal weight (priority order + LIFO within tier)
@@ -889,7 +927,7 @@ async function executePreload(url, priority, onSubresources) {
         let responseText = null
 
         if (typeof config.onPreload === 'function') {
-            config.onPreload(url, mode)
+            try { config.onPreload(url, mode) } catch {}
         }
 
         if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
@@ -906,12 +944,12 @@ async function executePreload(url, priority, onSubresources) {
             await preloadUsingLink(url, priority)
         } else if (mode === 'fetch') {
             const res = await preloadUsingFetch(url)
-            if (res && res.text) {
+            if (res && res.ok && typeof res.text === 'function') {
                 responseText = await res.text()
             }
         }
 
-        if (config.subresources && responseText && typeof onSubresources === 'function') {
+        if ((config.subresources || config.modulepreload) && responseText && typeof onSubresources === 'function') {
             onSubresources(responseText)
         }
     } catch (err) {
@@ -977,6 +1015,7 @@ function setupEventListeners(signal, onPreloadRequest, onToggleHUD) {
     // Monitor battery changes asynchronously if supported
     if (typeof navigator !== 'undefined' && 'getBattery' in navigator && typeof navigator.getBattery === 'function') {
         navigator.getBattery().then(bat => {
+            if (signal && signal.aborted) return
             setCachedBattery(bat)
             bat.addEventListener('levelchange', () => { setCachedBattery(bat) }, { signal })
             bat.addEventListener('chargingchange', () => { setCachedBattery(bat) }, { signal })
@@ -1001,7 +1040,8 @@ function setupEventListeners(signal, onPreloadRequest, onToggleHUD) {
         const anchor = findAnchorFromEvent(event)
         if (isPreloadable(anchor)) {
             const href = getAnchorHref(anchor)
-            const prio = (anchor && anchor.dataset && anchor.dataset.flashPriority) || 'high'
+            const rawPrio = anchor && anchor.dataset && anchor.dataset.flashPriority
+            const prio = ['high', 'low', 'auto'].includes(rawPrio) ? rawPrio : 'high'
             if (href) onPreloadRequest(href, prio)
         }
     }, { capture: true, passive: true, signal })
@@ -1046,7 +1086,8 @@ function setupEventListeners(signal, onPreloadRequest, onToggleHUD) {
 
             _hoverTimer = setTimeout(() => {
                 const href = getAnchorHref(anchor)
-                const prio = (anchor && anchor.dataset && anchor.dataset.flashPriority) || 'high'
+                const rawPrio = anchor && anchor.dataset && anchor.dataset.flashPriority
+                const prio = ['high', 'low', 'auto'].includes(rawPrio) ? rawPrio : 'high'
                 if (href) onPreloadRequest(href, prio)
                 _hoverTimer = null
             }, delay)
@@ -1244,12 +1285,12 @@ function sanitizeMatrix(rawObj) {
     const clean = {}
     if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) return clean
     for (const key of Object.keys(rawObj)) {
-        if (FORBIDDEN_KEYS.has(key)) continue
+        if (FORBIDDEN_KEYS.has(key) || key.length > 512) continue
         const val = rawObj[key]
         if (val && typeof val === 'object' && !Array.isArray(val)) {
             const cleanSub = {}
             for (const subKey of Object.keys(val)) {
-                if (FORBIDDEN_KEYS.has(subKey)) continue
+                if (FORBIDDEN_KEYS.has(subKey) || subKey.length > 512) continue
                 const count = val[subKey]
                 if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
                     cleanSub[subKey] = Math.min(count, 100000)
@@ -1293,11 +1334,96 @@ function saveStoredMatrix(storageKey, matrix) {
     }
 }
 
-function initMarkovModel(onPreloadRequest) {
+function mergeSeedBucket(targetMatrix, seedBucket) {
+    const cleanSeeds = sanitizeMatrix(seedBucket)
+    let currentCount = Object.keys(targetMatrix).filter(k => !FORBIDDEN_KEYS.has(k)).length
+    for (const [src, dests] of Object.entries(cleanSeeds)) {
+        if (currentCount >= 50) break
+        if (FORBIDDEN_KEYS.has(src)) continue
+        if (!Object.prototype.hasOwnProperty.call(targetMatrix, src)) {
+            const limitedDests = {}
+            for (const [d, c] of Object.entries(dests).slice(0, 5)) {
+                if (!FORBIDDEN_KEYS.has(d)) limitedDests[d] = c
+            }
+            if (Object.keys(limitedDests).length > 0) {
+                targetMatrix[src] = limitedDests
+                currentCount++
+            }
+        }
+    }
+}
+
+function seedMarkovModel(seeds) {
+    try {
+        if (!seeds || typeof seeds !== 'object' || Array.isArray(seeds)) return false
+
+        const firstOrderSeeds = {}
+        const secondOrderSeeds = {}
+
+        for (const [key, val] of Object.entries(seeds)) {
+            if (FORBIDDEN_KEYS.has(key) || !val || typeof val !== 'object' || Array.isArray(val)) continue
+            if (key.includes(' > ')) {
+                secondOrderSeeds[key] = val
+            } else {
+                firstOrderSeeds[key] = val
+            }
+        }
+
+        if (Object.keys(firstOrderSeeds).length > 0) {
+            const matrix1 = getStoredMatrix('flash_markov')
+            mergeSeedBucket(matrix1, firstOrderSeeds)
+            saveStoredMatrix('flash_markov', matrix1)
+        }
+
+        if (Object.keys(secondOrderSeeds).length > 0) {
+            const matrix2 = getStoredMatrix('flash_markov_2nd')
+            mergeSeedBucket(matrix2, secondOrderSeeds)
+            saveStoredMatrix('flash_markov_2nd', matrix2)
+        }
+
+        return true
+    } catch {
+        return false
+    }
+}
+
+async function fetchAndSeedMarkov(seedUrl) {
+    try {
+        if (typeof fetch !== 'function' || typeof seedUrl !== 'string') return
+        const loc = typeof location !== 'undefined' ? location : null
+        const parsed = new URL(seedUrl, loc ? loc.href : undefined)
+        if (!['http:', 'https:'].includes(parsed.protocol)) return
+        if (loc && parsed.origin !== loc.origin) return
+        if (loc && loc.protocol === 'https:' && parsed.protocol === 'http:') return
+
+        const res = await fetch(parsed.href, {
+            credentials: 'omit',
+            priority: 'low'
+        })
+        if (!res || !res.ok) return
+        const rawText = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json())
+        if (!rawText || rawText.length > 131072) return
+        const data = JSON.parse(rawText)
+        seedMarkovModel(data)
+    } catch {}
+}
+
+function initMarkovModel(onPreloadRequest, signal = null) {
     const config = getConfig()
     if (!config.markov || typeof window === 'undefined') return
 
     try {
+        if (config.markovSeeds) {
+            if (typeof config.markovSeeds === 'object') {
+                seedMarkovModel(config.markovSeeds)
+            } else if (typeof config.markovSeeds === 'string') {
+                const requestIdleSeed = window.requestIdleCallback || ((cb) => setTimeout(cb, 250))
+                requestIdleSeed(() => {
+                    if (signal && signal.aborted) return
+                    fetchAndSeedMarkov(config.markovSeeds)
+                })
+            }
+        }
         const prevPath = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('flash_last_path') : null
         const prev2Path = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem('flash_prev2_path') : null
         const currentPath = location.pathname
@@ -1318,6 +1444,7 @@ function initMarkovModel(onPreloadRequest) {
         // Schedule idle prediction
         const requestIdle = window.requestIdleCallback || ((cb) => setTimeout(cb, 200))
         requestIdle(() => {
+            if (signal && signal.aborted) return
             const predictedPath = predictNextLink(currentPath, prevPath)
             if (predictedPath) {
                 logDebug(`[Markov Model] High probability next destination predicted: ${predictedPath}`)
@@ -1505,6 +1632,17 @@ function resetSubresources() {
     }
 }
 
+function isSafeAssetUrl(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return false
+    const trimmed = rawUrl.trim()
+    if (!trimmed || trimmed.startsWith('\\') || trimmed.startsWith('/\\') || trimmed.startsWith('\\/')) return false
+    const stripped = trimmed.toLowerCase().replace(/[\x00-\x20\s]/g, '')
+    if (stripped.startsWith('javascript:') || stripped.startsWith('data:') || stripped.startsWith('vbscript:') || stripped.startsWith('file:')) {
+        return false
+    }
+    return true
+}
+
 function extractSubresources(htmlText) {
     if (!htmlText || typeof htmlText !== 'string') return []
     const headChunk = htmlText.length > 262144 ? htmlText.slice(0, 262144) : htmlText
@@ -1520,7 +1658,7 @@ function extractSubresources(htmlText) {
         if (isStylesheet || isFont) {
             const hrefMatch = attrs.match(/\bhref\s*=\s*(?:["']([^"']+)["']|([^\s>]+))/i)
             const hrefVal = hrefMatch ? (hrefMatch[1] || hrefMatch[2]) : null
-            if (hrefVal) {
+            if (hrefVal && isSafeAssetUrl(hrefVal)) {
                 subresources.push(hrefVal)
             }
         }
@@ -1529,9 +1667,11 @@ function extractSubresources(htmlText) {
     return subresources.slice(0, 4)
 }
 
-function extractExternalOrigins(htmlText) {
+function extractExternalOrigins(htmlText, includeModules = false) {
     if (!htmlText || typeof htmlText !== 'string') return []
-    const assets = extractSubresources(htmlText)
+    const assets = includeModules
+        ? [...extractSubresources(htmlText), ...extractModulePreloads(htmlText)]
+        : extractSubresources(htmlText)
     const origins = new Set()
     const loc = typeof location !== 'undefined' ? location : null
 
@@ -1586,20 +1726,79 @@ function preconnectOrigins(origins) {
     }
 }
 
-function prewarmSubresources(htmlText, config = getConfig()) {
-    const assets = extractSubresources(htmlText)
-    const loc = typeof location !== 'undefined' ? location : null
-    assets.forEach((assetUrl) => {
-        try {
-            const parsed = new URL(assetUrl, loc ? loc.href : undefined)
-            if (['http:', 'https:'].includes(parsed.protocol) && typeof fetch === 'function') {
-                fetch(assetUrl, { priority: 'low', mode: 'no-cors' }).catch(() => {})
+function extractModulePreloads(htmlText) {
+    if (!htmlText || typeof htmlText !== 'string') return []
+    const headChunk = htmlText.length > 262144 ? htmlText.slice(0, 262144) : htmlText
+    const modules = []
+    const seen = new Set()
+
+    const linkMatches = headChunk.matchAll(/<link\b([^>]+)>/gi)
+    for (const m of linkMatches) {
+        const attrs = m[1]
+        if (/\brel\s*=\s*(?:["']modulepreload["']|modulepreload\b)/i.test(attrs)) {
+            const hrefMatch = attrs.match(/\bhref\s*=\s*(?:["']([^"']+)["']|([^\s>]+))/i)
+            const hrefVal = hrefMatch ? (hrefMatch[1] || hrefMatch[2]) : null
+            if (hrefVal && isSafeAssetUrl(hrefVal) && !seen.has(hrefVal) && !/flashpage(\.lite)?(\.min)?\.js/i.test(hrefVal)) {
+                seen.add(hrefVal)
+                modules.push(hrefVal)
             }
-        } catch {}
-    })
+        }
+    }
+
+    const scriptMatches = headChunk.matchAll(/<script\b([^>]+)>/gi)
+    for (const m of scriptMatches) {
+        const attrs = m[1]
+        if (/\btype\s*=\s*(?:["']module["']|module\b)/i.test(attrs)) {
+            const srcMatch = attrs.match(/\bsrc\s*=\s*(?:["']([^"']+)["']|([^\s>]+))/i)
+            const srcVal = srcMatch ? (srcMatch[1] || srcMatch[2]) : null
+            if (srcVal && isSafeAssetUrl(srcVal) && !seen.has(srcVal) && !/flashpage(\.lite)?(\.min)?\.js/i.test(srcVal)) {
+                seen.add(srcVal)
+                modules.push(srcVal)
+            }
+        }
+    }
+
+    return modules.slice(0, 4)
+}
+
+function prewarmSubresources(htmlText, config = getConfig()) {
+    const loc = typeof location !== 'undefined' ? location : null
+
+    if (config.subresources) {
+        const assets = extractSubresources(htmlText)
+        assets.forEach((assetUrl) => {
+            try {
+                const parsed = new URL(assetUrl, loc ? loc.href : undefined)
+                if (['http:', 'https:'].includes(parsed.protocol) && typeof fetch === 'function') {
+                    if (!(loc && loc.protocol === 'https:' && parsed.protocol === 'http:')) {
+                        fetch(parsed.href, { priority: 'low', mode: 'no-cors' }).catch(() => {})
+                    }
+                }
+            } catch {}
+        })
+    }
+
+    if (config.modulepreload) {
+        const modules = extractModulePreloads(htmlText)
+        modules.forEach((modUrl) => {
+            try {
+                const parsed = new URL(modUrl, loc ? loc.href : undefined)
+                if (['http:', 'https:'].includes(parsed.protocol) && typeof fetch === 'function') {
+                    if (!(loc && loc.protocol === 'https:' && parsed.protocol === 'http:')) {
+                        const isSameOrigin = loc && parsed.origin === loc.origin
+                        fetch(parsed.href, {
+                            priority: 'low',
+                            mode: isSameOrigin ? 'cors' : 'no-cors',
+                            credentials: isSameOrigin ? 'same-origin' : 'omit'
+                        }).catch(() => {})
+                    }
+                }
+            } catch {}
+        })
+    }
 
     if (config.preconnectCdn) {
-        const origins = extractExternalOrigins(htmlText)
+        const origins = extractExternalOrigins(htmlText, Boolean(config.modulepreload))
         if (origins.length > 0) {
             preconnectOrigins(origins)
         }
@@ -1684,7 +1883,7 @@ function updateHUD() {
 
     _hudElement.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:4px">
-      <span style="font-weight:bold;color:#38bdf8">⚡ Flash Page v1.3.0</span>
+      <span style="font-weight:bold;color:#38bdf8">⚡ Flash Page v1.4.0</span>
       <span id="flash-hud-close" style="cursor:pointer;color:#94a3b8;font-size:13px;padding:2px 4px">✕</span>
     </div>
     <div>Engine: <span style="color:#f1f5f9">${engine}</span></div>
@@ -1782,7 +1981,7 @@ function initTelemetry() {
 
             const config = getConfig()
             if (typeof config.onMetric === 'function') {
-                config.onMetric(metric)
+                try { config.onMetric(metric) } catch {}
             }
 
             dispatchExporters(metric, config)
@@ -1908,8 +2107,10 @@ function useFlashPage(config = {}) {
         predictNextLink,
         recordTransition,
         recordTransition2,
+        seedMarkovModel,
         registerServiceWorker,
         preconnectOrigins,
+        extractModulePreloads,
         isServerHealthy,
         isEnvironmentEligible,
         setBackpressure,
@@ -2126,11 +2327,13 @@ export {
     setConfig,
     resetConfig,
     extractSubresources,
+    extractModulePreloads,
     extractExternalOrigins,
     preconnectOrigins,
     recordTransition,
     recordTransition2,
     predictNextLink,
+    seedMarkovModel,
     registerServiceWorker,
     toggleHUD,
     getMetrics,
@@ -2185,7 +2388,7 @@ export function init(customConfig = {}) {
     setupEventListeners(signal, onPreloadRequest, toggleHUD)
     setupViewportAndDynamicObserver(signal, onPreloadRequest)
     initTelemetry()
-    initMarkovModel(onPreloadRequest)
+    initMarkovModel(onPreloadRequest, signal)
 
     onQueueChange(() => updateHUD())
 
@@ -2208,8 +2411,10 @@ export function init(customConfig = {}) {
         recordTransition,
         recordTransition2,
         predictNextLink,
+        seedMarkovModel,
         registerServiceWorker,
         preconnectOrigins,
+        extractModulePreloads,
         isPreloadable,
         isUrlPreloadable,
         isServerHealthy,
@@ -2223,7 +2428,7 @@ export function init(customConfig = {}) {
             window.dispatchEvent(new CustomEvent('flash:ready', { detail: { status: status() } }))
         } catch {}
     }
-    logDebug('Flash Page v1.3.0 initialized with engine:', getEngine())
+    logDebug('Flash Page v1.4.0 initialized with engine:', getEngine())
 }
 
 /**

@@ -3,7 +3,7 @@
  * Plugin Name: Flash Page
  * Plugin URI: https://github.com/FlashPageJS/FlashPage
  * Description: Enterprise speculative prefetching and native Speculation Rules manager for WordPress and WooCommerce.
- * Version: 1.3.0
+ * Version: 1.4.0
  * Requires at least: 5.8
  * Requires PHP: 7.4
  * Author: Flash Page Contributors
@@ -18,7 +18,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('FLASH_PAGE_VERSION', '1.3.0');
+define('FLASH_PAGE_VERSION', '1.4.0');
 define('FLASH_PAGE_PLUGIN_FILE', __FILE__);
 define('FLASH_PAGE_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('FLASH_PAGE_PLUGIN_URL', plugin_dir_url(__FILE__));
@@ -42,9 +42,34 @@ class Flash_Page_Plugin {
 
     private function __construct() {
         add_action('init', array($this, 'init_plugin'));
+        add_action('template_redirect', array($this, 'serve_service_worker'), 0);
         add_action('wp_enqueue_scripts', array($this, 'enqueue_scripts'));
         add_filter('script_loader_tag', array($this, 'filter_script_tag'), 10, 3);
         add_filter('plugin_action_links_' . plugin_basename(__FILE__), array($this, 'add_action_links'));
+    }
+
+    /**
+     * Serves companion Service Worker at root /flashpage.sw.js for full-site scope
+     */
+    public function serve_service_worker() {
+        $request_uri = isset($_SERVER['REQUEST_URI']) ? strtok(sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'])), '?') : '';
+        if ($request_uri !== '/flashpage.sw.js') {
+            return;
+        }
+        $options = $this->get_options();
+        if (empty($options['service_worker'])) {
+            return;
+        }
+        $sw_file = FLASH_PAGE_PLUGIN_DIR . 'assets/flashpage.sw.min.js';
+        if (!file_exists($sw_file)) {
+            return;
+        }
+        header('Content-Type: application/javascript; charset=utf-8');
+        header('Service-Worker-Allowed: /');
+        header('Cache-Control: public, max-age=3600');
+        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+        echo file_get_contents($sw_file);
+        exit;
     }
 
     public function init_plugin() {
@@ -69,9 +94,14 @@ class Flash_Page_Plugin {
             'priority_queue' => 1,
             'preconnect_cdn' => 1,
             'subresources' => 0,
+            'modulepreload' => 0,
             'adaptive_concurrency' => 0,
             'max_concurrent' => 3,
             'markov' => 1,
+            'markov_persistence' => 'session',
+            'markov_seeds_json' => '',
+            'cross_origin_proxy' => 0,
+            'service_worker' => 0,
             'backpressure' => 1,
             'respect_data_saver' => 1,
             'respect_battery' => 1,
@@ -191,9 +221,13 @@ class Flash_Page_Plugin {
             'priorityQueue' => !empty($options['priority_queue']),
             'preconnectCdn' => !empty($options['preconnect_cdn']),
             'subresources' => !empty($options['subresources']),
+            'modulepreload' => !empty($options['modulepreload']),
             'adaptiveConcurrency' => !empty($options['adaptive_concurrency']),
             'maxConcurrent' => max(1, min(6, absint($options['max_concurrent']))),
             'markov' => !empty($options['markov']),
+            'markovPersistence' => in_array($options['markov_persistence'], array('session', 'indexeddb', 'memory'), true) ? $options['markov_persistence'] : 'session',
+            'crossOriginProxy' => !empty($options['cross_origin_proxy']),
+            'serviceWorker' => !empty($options['service_worker']),
             'backpressure' => !empty($options['backpressure']),
             'respectDataSaver' => !empty($options['respect_data_saver']),
             'respectBattery' => !empty($options['respect_battery']),
@@ -202,6 +236,13 @@ class Flash_Page_Plugin {
             'isolateHeatmaps' => !empty($options['isolate_heatmaps']),
             'debug' => !empty($options['debug']),
         );
+
+        if (!empty($options['markov_seeds_json'])) {
+            $decoded_seeds = json_decode($options['markov_seeds_json'], true);
+            if (is_array($decoded_seeds)) {
+                $js_config['markovSeeds'] = $decoded_seeds;
+            }
+        }
 
         if ($options['analytics'] !== 'none') {
             $js_config['analytics'] = $options['analytics'];

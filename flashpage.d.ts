@@ -1,4 +1,4 @@
-/*! Flash Page v1.3.0 - TypeScript Definitions | GPL-3.0-or-later */
+/*! Flash Page v1.4.0 - TypeScript Definitions | GPL-3.0-or-later */
 
 export interface FlashPageConfig {
     /**
@@ -92,6 +92,12 @@ export interface FlashPageConfig {
 
     /** Automatically register Flash Page Service Worker companion for streaming cache acceleration (default: false) */
     serviceWorker?: boolean;
+
+    /** Server-seeded Markov navigation priors object or same-origin JSON URL (default: null) */
+    markovSeeds?: Record<string, Record<string, number>> | string | null;
+
+    /** Whether to pre-warm ES module entrypoints (rel="modulepreload" and type="module") discovered in HTML (default: false) */
+    modulepreload?: boolean;
 
     /** Custom filter predicate to allow or deny preloading a specific anchor */
     filter?: (url: URL, element: HTMLAnchorElement) => boolean;
@@ -217,6 +223,11 @@ export function resetConfig(): void;
 export function extractSubresources(htmlText: string): string[];
 
 /**
+ * Extracts ES module preload and module script links from an HTML document string
+ */
+export function extractModulePreloads(htmlText: string): string[];
+
+/**
  * Extracts unique external CDN origins from subresource links
  */
 export function extractExternalOrigins(htmlText: string): string[];
@@ -246,6 +257,11 @@ export function registerServiceWorker(swPath?: string, options?: RegistrationOpt
  */
 export function predictNextLink(fromPath: string, prevPath?: string | null): string | null;
 
+/**
+ * Seeds the Markov model with server-provided prior transition probabilities
+ */
+export function seedMarkovModel(seeds: Record<string, Record<string, number>>): boolean;
+
 export interface FlashPageHookReturn {
     preload: typeof preload;
     destroy: typeof destroy;
@@ -258,8 +274,10 @@ export interface FlashPageHookReturn {
     predictNextLink: typeof predictNextLink;
     recordTransition: typeof recordTransition;
     recordTransition2: typeof recordTransition2;
+    seedMarkovModel: typeof seedMarkovModel;
     registerServiceWorker: typeof registerServiceWorker;
     preconnectOrigins: typeof preconnectOrigins;
+    extractModulePreloads: typeof extractModulePreloads;
     isServerHealthy: typeof isServerHealthy;
     isEnvironmentEligible: typeof isEnvironmentEligible;
     setBackpressure: typeof setBackpressure;
@@ -319,8 +337,10 @@ declare global {
             recordTransition: typeof recordTransition;
             recordTransition2: typeof recordTransition2;
             predictNextLink: typeof predictNextLink;
+            seedMarkovModel: typeof seedMarkovModel;
             registerServiceWorker: typeof registerServiceWorker;
             preconnectOrigins: typeof preconnectOrigins;
+            extractModulePreloads: typeof extractModulePreloads;
             isPreloadable: typeof isPreloadable;
             isUrlPreloadable: typeof isUrlPreloadable;
             isServerHealthy: typeof isServerHealthy;

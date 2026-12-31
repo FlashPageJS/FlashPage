@@ -1,9 +1,9 @@
-# Flash Page (v1.3.0)
+# Flash Page (v1.4.0)
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
 [![Tests](https://img.shields.io/badge/Tests-250%2B%20Passing-brightgreen.svg)](#development-building--testing)
-[![Bundle Size (Full)](https://img.shields.io/badge/Full%20Bundle-27%20KB%20min%20(8.1%20KB%20gz)-informational.svg)](#universal-distribution-tiers-full-vs-lite)
-[![Bundle Size (Lite)](https://img.shields.io/badge/Lite%20Bundle-20%20KB%20min%20(5.9%20KB%20gz)-informational.svg)](#universal-distribution-tiers-full-vs-lite)
+[![Bundle Size (Full)](https://img.shields.io/badge/Full%20Bundle-57.2%20KB%20min%20(14.5%20KB%20gz)-informational.svg)](#universal-distribution-tiers-full-vs-lite)
+[![Bundle Size (Lite)](https://img.shields.io/badge/Lite%20Bundle-34.8%20KB%20min%20(9.0%20KB%20gz)-informational.svg)](#universal-distribution-tiers-full-vs-lite)
 [![Indentation](https://img.shields.io/badge/Format-4--space%20Indent-blueviolet.svg)](#modular-source-architecture-src)
 [![Dependencies](https://img.shields.io/badge/Dependencies-0%20(Pure%20Vanilla%20JS)-success.svg)](#modular-source-architecture-src)
 
@@ -36,7 +36,7 @@
 - [Smart History-Based Navigation (Markov)](#smart-history-based-navigation-markov)
 - [Server Backpressure & Health Protection (429 / 503)](#server-backpressure--health-protection)
 - [Configuration Reference](#configuration-reference)
-  - [Master Parameters Matrix (All 31 Options)](#master-parameters-matrix-all-31-options)
+  - [Master Parameters Matrix (All 33 Options)](#master-parameters-matrix-all-33-options)
   - [Deep-Dive: Parameter Details & Behaviors](#deep-dive-parameter-details--behaviors)
   - [Per-Link Overrides & Safety Attributes](#per-link-overrides--safety-attributes)
 - [Complete Programmatic API & TypeScript Reference](#complete-programmatic-api--typescript-reference)
@@ -159,18 +159,21 @@ flash-page/
 │   ├── framework-utils.js        # React hook (useFlashPage) & Vue directive (vFlash)
 │   ├── index.js                  # Full bundle entrypoint
 │   └── index-lite.js             # Lite bundle entrypoint (omits HUD, AI, & subresources)
-├── flashpage.js                  # Standalone Vanilla JS full bundle (39.8 KB unminified, 4-space formatted)
-├── flashpage.min.js              # Minified full bundle (27.0 KB, ~8.1 KB gzip)
-├── flashpage.lite.js             # Standalone Vanilla JS lite bundle (30.0 KB unminified, 4-space formatted)
-├── flashpage.lite.min.js         # Minified lite bundle (20.3 KB, ~5.9 KB gzip)
+├── flashpage.js                  # Standalone Vanilla JS full bundle (85.6 KB unminified, 4-space formatted)
+├── flashpage.min.js              # Minified full bundle (57.2 KB, ~14.5 KB gzip)
+├── flashpage.lite.js             # Standalone Vanilla JS lite bundle (52.9 KB unminified, 4-space formatted)
+├── flashpage.lite.min.js         # Minified lite bundle (34.8 KB, ~9.0 KB gzip)
+├── flashpage.sw.js               # Service Worker companion (6.3 KB unminified)
+├── flashpage.sw.min.js           # Minified Service Worker companion (4.2 KB, ~1.7 KB gzip)
 ├── flashpage.d.ts                # TypeScript definition file for full bundle & root export
 ├── flashpage.lite.d.ts           # Dedicated TypeScript definition file for flash-page/lite
 ├── scripts/
 │   └── build.js                  # Zero-dependency modular bundler & token-safe compact minifier
 └── test/
-    ├── comprehensiveTests.js     # 75 automated lifecycle, AI, dataset & unit tests
-    ├── masterParametersTests.js  # 20 Master Parameters Matrix unit tests
-    ├── unitTests.js              # 11 fast standalone unit tests
+    ├── comprehensiveTests.js     # Automated lifecycle, AI, dataset & unit tests
+    ├── masterParametersTests.js  # 33 Master Parameters Matrix unit tests
+    ├── unitTests.js              # Fast standalone unit & multi-parameter combination tests
+    ├── addonRuntimeTests.js      # Runtime tests for Edge middleware & Shopify Liquid filter
     └── bundleTests.js            # Bundle integrity, export parity & runtime smoke tests
 ```
 
@@ -193,8 +196,8 @@ flash-page/
 | **Subresource Critical CSS/Font Pre-warming** | ✅ | ❌ |
 | **React Hook (`useFlashPage`) & Vue 3 Directive (`vFlash`)** | ✅ | ❌ |
 | **TypeScript Definitions** | [`flashpage.d.ts`](./flashpage.d.ts) | [`flashpage.lite.d.ts`](./flashpage.lite.d.ts) |
-| **Unminified File Size** | **39.8 KB** | **30.0 KB** |
-| **Minified File Size** | **27.0 KB** *(~8.1 KB gz)* | **20.3 KB** *(~5.9 KB gz)* |
+| **Unminified File Size** | **85.6 KB** | **52.9 KB** |
+| **Minified File Size** | **57.2 KB** *(~14.5 KB gz)* | **34.8 KB** *(~9.0 KB gz)* |
 | **Best For** | E-commerce, SaaS, larger web apps | Lightweight blogs, news media, portfolio sites |
 
 Both bundles are **100% standalone Vanilla JavaScript** with **zero runtime dependencies** and run directly in any modern browser without requiring node or transpilers.
@@ -261,7 +264,7 @@ Add the script tag right before your closing `</body>` tag:
 <!-- Full Bundle with DevTools HUD & History Navigation -->
 <script src="/flashpage.min.js" type="module"></script>
 
-<!-- OR Lightweight Lite Bundle (~3 KB) -->
+<!-- OR Lightweight Lite Bundle (~9.0 KB gz) -->
 <script src="/flashpage.lite.min.js" type="module"></script>
 ```
 
@@ -371,7 +374,7 @@ To prevent aggressive prefetching from stressing backend servers or triggering I
 
 You can configure Flash Page either via **JavaScript `init(options)`** or declaratively via **HTML `data-*` attributes** on `<body>`.
 
-### Master Parameters Matrix (All 31 Options)
+### Master Parameters Matrix (All 33 Options)
 
 | Parameter (`FlashPageConfig`) | Type / Allowed Values | Default | HTML Dataset Attribute | Description |
 | :--- | :--- | :---: | :--- | :--- |
@@ -390,9 +393,11 @@ You can configure Flash Page either via **JavaScript `init(options)`** or declar
 | `adaptiveConcurrency` | `boolean` | `false` | `data-flash-adaptive-concurrency` | Dynamically scales concurrency between 1 and 6 based on network downlink and RTT. |
 | `priorityQueue` | `boolean` | `true` | `data-flash-no-priority-queue` *(negated)* | Prioritizes user interactions (hover, intent cone) over background viewport preloads. |
 | `subresources` | `boolean` | `false` | `data-flash-subresources` | Parses prefetched HTML to pre-warm linked critical stylesheets and web fonts. |
+| `modulepreload` | `boolean` | `false` | `data-flash-modulepreload` | Pre-warms ES module entrypoints (`rel="modulepreload"` and `type="module"`) from prefetched HTML. |
 | `preconnectCdn` | `boolean` | `true` | `data-flash-no-preconnect-cdn` *(negated)* | Injects preconnect and dns-prefetch tags for external CDN assets discovered in HTML. |
 | `markov` | `boolean` | `true` | `data-flash-no-markov` *(negated)* | Learns page transitions in `localStorage` to speculate next pages during idle time. |
 | `markovPersistence` | `'session'` \| `'indexeddb'` \| `'memory'` | `'session'` | `data-flash-markov-persistence` | Storage mechanism for learned Markov navigation transitions. |
+| `markovSeeds` | `object` \| `string` \| `null` | `null` | `data-flash-markov-seeds` | Server-seeded Markov priors (inline JSON object or same-origin JSON URL). |
 | `backpressure` | `boolean` | `true` | `data-flash-no-backpressure` *(negated)* | Pauses prefetching site-wide on HTTP 429/503 responses based on `Retry-After`. |
 | `cartSafeguards` | `boolean` | `true` | `data-flash-no-cart-safeguards` *(negated)* | Automatically blocks prefetching e-commerce cart, checkout, and basket mutation routes. |
 | `crossOriginProxy` | `boolean` | `false` | `data-flash-cross-origin-proxy` | Routes external prefetch requests through Chrome's anonymous privacy proxy. |
@@ -709,12 +714,12 @@ For in-depth testing workflows and security audits, see the [Testing & Auditing 
 npm test
 ```
 
-### Run Master Parameters Matrix Tests (All 31 Parameters)
+### Run Master Parameters Matrix Tests (All 33 Parameters)
 ```bash
 npm run test:matrix
 ```
 
-### Run Worst-Case Condition & Security Stress Audit (121 Tests)
+### Run Worst-Case Condition & Security Stress Audit (131 Assertions)
 ```bash
 npm run test:worst
 ```
@@ -747,7 +752,7 @@ npm run test:live
 # Open http://127.0.0.1:8085/live in your browser
 ```
 Features included in the workbench:
-- **Live Parameter Controls (All 31 Parameters)**: Adjust intensity (`65`, `120`, `300`, `mousedown`, `mousedown-only`, `viewport`, `viewport-all`, `predictive`, `intent-cone`), speculation rules engine (`prefetch`, `prerender`, `no`), concurrency caps, and all feature flags on the fly.
+- **Live Parameter Controls (All 33 Parameters)**: Adjust intensity (`65`, `120`, `300`, `mousedown`, `mousedown-only`, `viewport`, `viewport-all`, `predictive`, `intent-cone`), speculation rules engine (`prefetch`, `prerender`, `no`), concurrency caps, and all feature flags on the fly.
 - **17 Live Scenario Destination Pages**: Every link in the matrix connects to a real destination page showing live browser `PerformanceNavigationTiming` metrics (`Transfer Size: 0 bytes`, `Duration: 0-15 ms`) and a single-click return button.
 - **Head DOM Inspector**: Watch dynamic `<script type="speculationrules">` JSON and `<link rel="prefetch">` tags inject and update in real-time.
 - **Real-Time Event Stream**: Live terminal monitoring `flash:ready`, `flash:preload`, `flash:metric`, and backpressure state changes.

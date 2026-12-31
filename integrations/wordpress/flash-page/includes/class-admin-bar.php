@@ -68,6 +68,15 @@ class Flash_Page_Admin_Bar {
             'href' => esc_url(admin_url('options-general.php?page=flash-page')),
         ));
 
+        // Subnode: Service Worker & Markov
+        $sw_label = !empty($options['service_worker']) ? __('On', 'flash-page') : __('Off', 'flash-page');
+        $wp_admin_bar->add_node(array(
+            'id' => 'flash-page-sw',
+            'parent' => 'flash-page-status',
+            'title' => sprintf(esc_html__('Service Worker: %s | Markov: %s', 'flash-page'), esc_html($sw_label), esc_html($options['markov_persistence'])),
+            'href' => esc_url(admin_url('options-general.php?page=flash-page&tab=performance')),
+        ));
+
         // Subnode: Toggle HUD (Ctrl+Shift+F)
         $wp_admin_bar->add_node(array(
             'id' => 'flash-page-toggle-hud',

@@ -3,9 +3,9 @@
 import { preload, status, getMetrics, init, destroy } from './index.js'
 import { getAnchorHref, isPreloadable, isUrlPreloadable } from './guards.js'
 import { getConfig, isServerHealthy, isEnvironmentEligible, setBackpressure } from './config.js'
-import { predictNextLink, recordTransition, recordTransition2 } from './markov.js'
+import { predictNextLink, recordTransition, recordTransition2, seedMarkovModel } from './markov.js'
 import { registerServiceWorker } from './sw-register.js'
-import { preconnectOrigins } from './subresources.js'
+import { preconnectOrigins, extractModulePreloads } from './subresources.js'
 import { toggleHUD } from './hud.js'
 
 /**
@@ -29,8 +29,10 @@ export function useFlashPage(config = {}) {
         predictNextLink,
         recordTransition,
         recordTransition2,
+        seedMarkovModel,
         registerServiceWorker,
         preconnectOrigins,
+        extractModulePreloads,
         isServerHealthy,
         isEnvironmentEligible,
         setBackpressure,
