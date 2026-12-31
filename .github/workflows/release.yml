@@ -23,7 +23,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Verify JavaScript Syntax
         run: npm run check
@@ -35,6 +34,7 @@ jobs:
         run: npm test
 
       - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           name: Flash Page ${{ github.ref_name }}
@@ -59,6 +59,8 @@ jobs:
           if npm view "flash-page@${CURRENT_VERSION}" version >/dev/null 2>&1; then
             echo "Notice: Version ${CURRENT_VERSION} is already published to npm. Skipping duplicate publish."
           else
+            npm install -g npm@latest
+            unset NODE_AUTH_TOKEN
             npm publish --provenance --access public
           fi
         env:
